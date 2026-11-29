@@ -17,9 +17,10 @@ from googledocstools.markup import MarkupError, inline
 # Taken off new text, so it has the look its paragraph's kind gives: all but a link are what
 # Google's own text style holds, the font and its size included.
 CLEARED = LOOK + ",fontSize,weightedFontFamily"
-# Set on each new paragraph: its kind, and the rest left to what its kind gives.
+# Set on each new paragraph: its kind, and the rest left to what its kind gives. A paragraph that goes in
+# before a heading would otherwise keep its page break and keep-with-next (seen 29 November 2026).
 KINDS = ("namedStyleType,alignment,lineSpacing,spaceAbove,spaceBelow,indentFirstLine,indentStart,"
-         "indentEnd")
+         "indentEnd,pageBreakBefore,keepWithNext")
 BULLETS = "BULLET_DISC_CIRCLE_SQUARE"  # Google's preset for a plain bulleted list
 
 New = namedtuple("New", "kind item spans")

@@ -148,7 +148,7 @@ def test_words_in_a_table_are_refused():
 CLEARED = ("bold,italic,underline,strikethrough,smallCaps,backgroundColor,foregroundColor,"
            "baselineOffset,link,fontSize,weightedFontFamily")
 KINDS = ("namedStyleType,alignment,lineSpacing,spaceAbove,spaceBelow,indentFirstLine,indentStart,"
-         "indentEnd")
+         "indentEnd,pageBreakBefore,keepWithNext")
 
 
 def between(start, end):

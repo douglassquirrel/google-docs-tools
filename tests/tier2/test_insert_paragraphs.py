@@ -286,3 +286,17 @@ def test_an_error_from_google_on_the_second_read_is_exit_4_saying_so(put, fake, 
     assert code == 4 and fake.writes() == [CHANGE]
     err = capsys.readouterr().err
     assert "Unavailable" in err and "reading the document again" in err
+
+
+# Found through beyond-ai's Request 19, and seen at Google on 29 November 2026.
+@pytest.mark.parametrize("place", [["--before", "Chapter 2"], ["--after", "The end of one."]])
+def test_new_paragraphs_never_keep_the_page_break_of_the_heading_they_go_in_before(
+        put, fake, place):
+    heading = {"namedStyleType": "HEADING_2", "pageBreakBefore": True, "keepWithNext": True}
+    put.document([Para("Chapter 1", heading), "The end of one.", Para("Chapter 2", heading), "Text."])
+    result = put(*place, "--direct")
+    assert (result.code, result.err) == (0, "")
+    paragraphs = fake.structured(DOC_ID)
+    assert [spec.runs[0][0] for spec in paragraphs if isinstance(spec, Para)
+            and (spec.style.get("pageBreakBefore") or spec.style.get("keepWithNext"))] == [
+        "Chapter 1", "Chapter 2"]
