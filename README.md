@@ -28,7 +28,8 @@ Nothing is ever deleted or binned. The Google layer came from
 | `edit-doc` | Make a list of find → replace edits in a document, as suggestions to accept or reject, or outright. The list has the shape of word-tools' `propose-edits` list. |
 | `insert-paragraphs` | Put new paragraphs (headings, text, bulleted list items) written in a file into a document, after or before a given paragraph, as suggestions or outright. |
 | `insert-footnote` | Put a footnote with the caller's text straight after given words, optionally taking out a bracketed note there, as a suggestion or outright. |
-| `check-doc-format` | Check a document against a house format (page, body text, list items, title and headings) and, with `--fix`, set it right, formatting only. |
+| `check-doc-format` | Check a document against a house format (page, body text, block quotes, list items, title and headings) and, with `--fix`, set it right, formatting only. |
+| `set-paragraph` | Make one paragraph, named by its words, a block quote or body text again, in the house format's terms, as a suggestion or outright. Formatting only. |
 | `google-sign-in` | Run once, by a person: sign in to Google in a browser and store the token the other tools use. |
 
 ## Requirements
@@ -529,7 +530,7 @@ Checks the document against a house format and reports, grouped by what is wrong
 that does not match, with where it is and its first words (three of each kind unless `-v`); a
 heading at a level the format does not name; a heading that does not match its pattern; normal
 text that looks like a heading (all bold, or 2 points or more above the body's size, in 15 words or
-fewer); and a body, list or footnote paragraph that starts with a tab (`starts with a tab: take it
+fewer); and a body, list, block quote or footnote paragraph that starts with a tab (`starts with a tab: take it
 out, the first-line indent does that`), whose first-line indent `--fix` then leaves alone, since
 the tab would carry the line on past it. What a paragraph has is what it sets itself, else what its named style sets in the
 document, else Google's default (Arial 11, single spacing). A paragraph with no text, or only spaces,
@@ -540,13 +541,23 @@ footnote's paragraphs are checked too, in the order of their marks, a footnote m
 `start_at` leaves out being left out with it. Google has no named style for footnotes: their
 paragraphs are Normal text, with Google's 10 pt set on the footnote's own text. The check only reads.
 
-With `--fix`, it sets every font, size, bold, colour, alignment, line spacing, first-line indent,
+With `--fix`, it sets every font, size, bold, colour, alignment, line spacing, indent,
 page break, keep-with-next, page size and margin that does not match, in one change made only if the
 document is as it was when read, then reads the document and checks it again. It never changes a
-character of text, never a heading's level, and never bold or italic in body text, list items or
+character of text, never a heading's level, and never bold or italic in body text, block quotes, list items or
 footnotes (the author's emphasis); a heading at the wrong level, one not matching its pattern, and text that
 looks like a heading are reported and left for a person. With `--fix --dry-run` it says what it
 would set and changes nothing.
+
+A `block_quote` part says how a block quote looks, and which paragraphs are block quotes: its
+`paragraphs` lists the opening words of each, as they stand in the document. A paragraph of normal
+text, not a list item, that starts with them is checked as a block quote; every other one is body
+text, so a body paragraph indented by mistake is still reported. Words that start no paragraph, or
+more than one, are reported (`no paragraph starts "…"`, `2 paragraphs start "…"; give more of its
+words`), and then `--fix` refuses, exit 5, changing nothing: it could set a block quote as body text.
+`--fix` sets a listed paragraph as a block quote, and one no longer listed as body text again,
+provided the `body` part says its left and right indents (0 for none). `set-paragraph` does that for
+one paragraph, as a suggestion.
 
 The format file, every part optional (`check-doc-format.example.json` in this folder is a full one):
 
@@ -554,9 +565,12 @@ The format file, every part optional (`check-doc-format.example.json` in this fo
 {
   "start_at": "heading_2",
   "page": {"size": "letter", "margins_inches": 1},
-  "body": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0.5},
+  "body": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0.5,
+           "left_indent_inches": 0, "right_indent_inches": 0},
   "list": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0},
   "footnote": {"font": "Times New Roman", "size": 10},
+  "block_quote": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0,
+                  "left_indent_inches": 0.5, "right_indent_inches": 0.5, "paragraphs": []},
   "heading_2": {"font": "Times New Roman", "size": 16, "bold": true, "colour": "#000000",
                 "alignment": "centre", "page_break_before": true, "keep_with_next": true,
                 "pattern": "^Chapter \\d+: "}
@@ -567,8 +581,9 @@ The format file, every part optional (`check-doc-format.example.json` in this fo
 |---|---|
 | `start_at` | `title` or `heading_1` to `heading_6`: check and fix nothing before the first paragraph of that kind. Not a part, a setting of the whole file. |
 | `page` | `size`: `letter`, `a4` or `[width, height]` in inches; `margins_inches`: one number for all four. |
-| `body` (normal text), `list` (list items) | `font`, `size` (points), `line_spacing` (a multiple of single: 2 is double), `first_line_indent_inches`, `left_indent_inches` (the whole paragraph's indent; both measured from the margin). |
-| `footnote` | The same five, for every paragraph of every footnote, reported as `footnote N` with its first words. Without the part, footnotes are not checked. |
+| `body` (normal text), `list` (list items) | `font`, `size` (points), `line_spacing` (a multiple of single: 2 is double), `first_line_indent_inches`, `left_indent_inches` (the whole paragraph's indent; both measured from the margin), `right_indent_inches` (from the right margin). |
+| `footnote` | The same six, for every paragraph of every footnote, reported as `footnote N` with its first words. Without the part, footnotes are not checked. |
+| `block_quote` | The same six, and `paragraphs`: a list of the opening words of each block quote, which must each start exactly one paragraph. Without any listed, no paragraph is a block quote. |
 | `title`, `heading_1` to `heading_6` | `font`, `size`, `bold`, `colour` (`#rrggbb`), `alignment` (`left`, `centre`, `right`, `justified`), `page_break_before`, `keep_with_next`, `pattern` (a regular expression the heading's text must match). |
 
     $ check-doc-format DOC --format book.json
@@ -588,6 +603,45 @@ The format file, every part optional (`check-doc-format.example.json` in this fo
 | `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
 
 Exit code 0 when everything matches (after the fix, with `--fix`), 1 when something does not.
+
+### `set-paragraph`: one paragraph a block quote, or body text again
+
+    set-paragraph DOC --words WORDS --as block_quote|body --format FORMAT.json [--direct] [--dry-run] [--timeout SECONDS]
+
+Gives the one paragraph that holds `WORDS` the format file's `block_quote` or `body` part (the file
+is `check-doc-format`'s), as a Google Docs suggestion for its editors to accept or reject, or
+outright with `--direct`. `WORDS` must be in the document exactly once, within one paragraph and
+outside a pending suggestion, and the paragraph normal text, not a list item. Only what does not
+match is set (font, size, line spacing, indents), and only in that paragraph; never a character of
+its text, a footnote's mark, bold or italic. It is one change, made only if the document is as it
+was when read; afterwards the command reads the document again, as it would be with the suggestions
+accepted, and checks that the paragraph has the format and the text and marks it had.
+
+    $ set-paragraph DOC --words "long quotation" --as block_quote --format book.json
+    Document: A draft for tests
+    Paragraph: It was a long quotation, invented here.
+    Set: first-line indent 0 in, left indent 0.5 in, right indent 0.5 in
+    Suggested as a block quote; once accepted, the paragraph has the format.
+
+If the format file does not list the paragraph's opening words under `block_quote` (or, for `body`,
+still lists them), a last line says so, since `check-doc-format` goes by that list. A paragraph that
+has the format already is left, and it says so. Accept the suggestion before running
+`check-doc-format`, which reads a paragraph as it stands until then.
+
+Refused before Google is asked (exit 2): a format file with no such part or a part that sets
+nothing, or, for `body`, one that does not say something its `block_quote` part sets, which would
+stay. Refused, changing nothing (exit 5): `WORDS` not there once or touching a pending suggestion; a
+heading or list item; a paragraph that starts with a tab, ends in a pending suggestion, or has a
+suggested change of format already.
+
+| Flag | Meaning |
+|---|---|
+| `--words WORDS` | Some words of the paragraph. Needed. |
+| `--as block_quote` or `--as body` | What to make it. Needed. |
+| `--format FILE` | The house format, a JSON file. Needed. |
+| `--direct` | Set it outright, not as a suggestion. |
+| `--dry-run` | Check everything and say what would be set; change nothing. |
+| `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
 
 ### `google-sign-in`: the one-time sign-in
 
@@ -680,16 +734,19 @@ words not straight after them.
 | 6 | `watch-doc --wait`: nothing new in `--for` seconds. |
 | 130, 143 | `watch-doc --wait`: stopped while it waited (Ctrl-C, or told to stop); the snapshot of its last look is kept. |
 | 1 | `check-typography`: something to fix. `check-doc-format`: something does not match the format (after the fix, with `--fix`). |
-| 2, for `edit-doc` and `check-doc-format` | Also: an edits or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
+| 2, for `edit-doc`, `check-doc-format` and `set-paragraph` | Also: an edits or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
 | 2, for `insert-paragraphs` | Also: a content file that cannot be read, is not UTF-8, or has faults (each named with its line), or holds the words of `--after` or `--before`; neither of those given, or words empty or with a line break. Nothing is contacted. |
 | 2, for `insert-footnote` | Also: `--after`, `--text` or `--remove` empty or with a line break; a mark in `--text` left open, or a character Google would drop. Nothing is contacted. |
+| 2, for `set-paragraph` | Also: `--words` empty or with a line break; a format file with no part of that name, a part that sets nothing, or a `body` part that leaves out what its `block_quote` part sets. Nothing is contacted. |
 | 2 | Bad arguments or settings: for `google-sign-in`, an `--env-file` in a shared secrets set; a `DOC` that is not an id or an address, flags that do not go together, an address not in `COMMENT_RECIPIENTS`, an unreadable `--settings` file, an empty marker. For `watch-doc`, also a `--snapshot` file that is not its snapshot of this document, or no folder to make it in; the file is left as it was. |
 | 2, for the picture commands | Also: a picture file that is not a PNG, JPEG or GIF, is empty, over 50 MB or over 25 megapixels; no upload folder; `--list` with other flags. Nothing is contacted. |
 | 3 | Cannot sign in to Google: a secret is not set or empty, or Google refused the stored token (run `google-sign-in` again). |
 | 4 | Google could not be reached, or answered with an error; the message names the step and Google's own words. For the picture commands, also a picture Google could not fetch, a document changed by someone while the command ran (run it again), or a sharing that could not be taken back (`STILL SHARED`, see above). When Google stopped answering partway, the message says what may or may not have happened. |
-| 4, for `edit-doc`, `insert-paragraphs` and `check-doc-format` | Also the document changed while the command read it (nothing was changed; run it again), or Google went out of reach while the change was being made (the message says it may or may not have been made, and how to look). |
+| 4, for `edit-doc`, `insert-paragraphs`, `check-doc-format` and `set-paragraph` | Also the document changed while the command read it (nothing was changed; run it again), or Google went out of reach while the change was being made (the message says it may or may not have been made, and how to look). |
 | 4, for `insert-footnote` | Also the document changed while it read it (nothing was changed); or the mark was made but its text could not be put in, or Google did not say which footnote it made: the message says the document holds an empty footnote mark (or may, if Google went out of reach), after which words, and what to do. |
 | 5, for `insert-footnote` | Also `--after`'s words not in the document exactly once or touching a pending suggestion, or `--remove`'s words not straight after them (nothing was changed); or the footnote not in the document as asked afterwards. |
+| 5, for `set-paragraph` | Also the words not in the document exactly once or touching a pending suggestion, or a paragraph that cannot be set (nothing was changed); or the paragraph without the format, or not as it was, afterwards. |
+| 5, for `check-doc-format --fix` | Also a block quote's opening words that do not start exactly one paragraph (nothing was changed). |
 | 5, for `edit-doc` | Also an edit that cannot be made (each is named, and nothing was changed), or an edit not in the document afterwards. |
 | 5, for `insert-paragraphs` | Also the words of `--after` or `--before` not in the document exactly once, in a table or in a pending suggestion (nothing was changed), or a new paragraph not in the document afterwards (each is marked). |
 | 5 | The document is not as it must be: no document with that id that this account can see, in the bin, not a Google Doc; or the words of `--on` or `--at` are not in it exactly once, or `--at`'s are not alone in their paragraph; no picture N; an upload folder this account cannot see; Google not saying an old picture's width (give `--width`). For `watch-doc`, also a snapshot that could not be written: the look was printed, the old snapshot stands, and the next look reports the same again. |
@@ -710,7 +767,7 @@ No test reaches Google or the network: a stand-in (`tests/conftest.py`) answers 
 and records every call, so the tests assert exactly which calls were made and that the read-only
 commands wrote nothing; the sign-in's listener is stood in for too, and the real transport is tried
 only against a server on this machine. Every document, account, id and token in the tests is
-invented. 1068 tests, in about 14 seconds; coverage of `googledocstools/` 99% (the five statements
+invented. 1142 tests, in about 14 seconds; coverage of `googledocstools/` 99% (the five statements
 not run build the picture-and-caption requests that no command here makes yet). The stand-in also
 holds pending suggestions and answers Google's suggestions view modes, as Google's reference
 describes them. `tests/tier1/` are pure functions,
@@ -789,6 +846,8 @@ are still to come.
   footnotes unless the format has a `footnote` part, or text inside tables against a part of its
   own (they are body text). It reads suggestions inline, so a footnote still pending as a
   suggestion is checked and fixed on its look before its suggested change.
+- `check-doc-format` tells a block quote only by its opening words in the format file, never by its
+  look. `set-paragraph` sets body text and block quotes only: not headings, list items or footnotes.
 - `check-typography` and `edit-doc` read the document with pending suggestions inline: a
   straight quote in a suggested deletion is still listed, and `edit-doc` refuses to touch text in
   a pending suggestion.
@@ -845,6 +904,13 @@ are still to come.
 - 27 November 2026: new command, `insert-footnote`, which puts a footnote with the caller's text
   after given words, and `read-doc --footnotes`, which lists a document's footnotes after its body.
   `read-doc` without the flag is as before.
+- 29 November 2026: new command, `set-paragraph`, which makes one paragraph a block quote, or body
+  text again, as a suggestion or outright. `check-doc-format` takes a `block_quote` part, which lists
+  the opening words of each block quote, and a key `right_indent_inches` for `body`, `list`,
+  `footnote` and `block_quote`. The example format has them.
+- 29 November 2026: `check-doc-format` reads an indent set to 0 as 0; it read it as not set, and
+  took the named style's instead. A check may report an indent it passed before, or pass one it
+  reported.
 
 ## Contributing
 

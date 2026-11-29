@@ -259,9 +259,11 @@ def test_the_example_format_file_in_the_checkout_reads_as_it_stands():
     with open(os.path.join(here, "check-doc-format.example.json"), encoding="utf-8") as handle:
         example = parse_format(handle.read())
     assert example["body"] == {"font": "Times New Roman", "size": 12, "line_spacing": 2,
-                               "first_line_indent_inches": 0.5}
+                               "first_line_indent_inches": 0.5, "left_indent_inches": 0,
+                               "right_indent_inches": 0}
     assert example["heading_2"]["pattern"] == "^Chapter \\d+: "
     assert example["footnote"] == {"font": "Times New Roman", "size": 10}
+    assert example["block_quote"] == dict(QUOTED["block_quote"], paragraphs=[])
 
 
 TITLE_PAGE = [

@@ -461,3 +461,33 @@ def footnote(fake, env, capsys):
                   [("The second has ", {}), ("a phrase", {"bold": True}),
                    (" [source: an article] in it.", {})]])
     return run
+
+
+@pytest.fixture
+def set_paragraph(fake, env, tmp_path, capsys):
+    """Run set-paragraph, to make the paragraph holding "long quotation" a block quote, against a
+    document held piece by piece: that paragraph, a footnote's mark at its end, between two of
+    body text. With a format file of its own."""
+    import json
+
+    from googledocstools import set_paragraph as module
+    from tests.conftest import FOOTNOTE
+    from tests.tier1.test_doc_format import NAMED, PAGE, QUOTE, QUOTED
+
+    file = tmp_path / "the house's format.json"
+    run = command_runner(module, fake, env, capsys, first=[
+        "--words", "long quotation", "--as", "block_quote", "--format", str(file)])
+    quote = [(QUOTE, {}), (FOOTNOTE, {"footnote": "n-1"})]
+
+    def document(paragraphs=None):
+        fake.add_document(DOC_ID, DOC_NAME, ["root"],
+                          paragraphs or ["Body text.", quote, "More text."],
+                          footnotes=None if paragraphs else {"n-1": "A note."})
+        fake.files[DOC_ID]["namedStyles"] = json.loads(json.dumps(NAMED))
+        fake.files[DOC_ID]["documentStyle"] = json.loads(json.dumps(PAGE))
+
+    run.document = document
+    run.format = lambda fmt: file.write_text(json.dumps(fmt), encoding="utf-8")
+    run.document()
+    run.format(QUOTED)
+    return run

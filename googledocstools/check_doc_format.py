@@ -69,7 +69,7 @@ def _parser():
     return parser
 
 
-def _format(path):
+def format_in(path):
     """The house format in the file, or stop naming every fault in it."""
     try:
         with open(path, "rb") as handle:
@@ -110,7 +110,7 @@ def _change(session, args, described, fixes, progress):
 
 
 def _run(args, env, send, out):
-    wanted = _format(args.format)
+    wanted = format_in(args.format)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
     progress = Progress()

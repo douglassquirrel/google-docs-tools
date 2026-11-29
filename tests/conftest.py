@@ -27,10 +27,6 @@ _MAIL_QUERY = re.compile(
     r'^subject:\("([^"]*)"\)(?: from:(\S+))? after:([0-9]{4})/([0-9]{2})/([0-9]{2})$')
 
 
-
-
-
-
 class FakeGoogle:
     """Answers the calls the tools make, as PLAN.md believes Google does, and records them.
 
@@ -463,6 +459,15 @@ class FakeGoogle:
                 while reached < last:
                     ending = next(index for index in range(reached, len(characters))
                                   if characters[index][0] == "\n")
+                    if mode == "SUGGEST" and not characters[ending][1].get(INSERTED):
+                        # As seen at Google on 29 November 2026: on text already there, the
+                        # paragraph's own style stays and the change waits as a suggestion; a
+                        # paragraph suggested itself simply has it (21 November).
+                        characters[ending][1].setdefault(RESTYLED, {})[suggestion] = {
+                            field: copy.deepcopy(wanted["paragraphStyle"].get(field))
+                            for field in wanted["fields"].split(",")}
+                        reached = ending + 1
+                        continue
                     paragraph = dict(characters[ending][1].get("paragraph", {}))
                     for field in wanted["fields"].split(","):
                         if field in wanted["paragraphStyle"]:
@@ -642,6 +647,7 @@ BULLET_PRESETS = (
     "NUMBERED_ZERODECIMAL_ALPHA_ROMAN")
 VIEWS = ("SUGGESTIONS_INLINE", "PREVIEW_SUGGESTIONS_ACCEPTED", "PREVIEW_WITHOUT_SUGGESTIONS")
 INSERTED, DELETED = "suggestedInsertionIds", "suggestedDeletionIds"
+RESTYLED = "suggestedParagraphStyleChanges"  # on a paragraph's end: suggestion id -> its style
 
 
 def _viewed_runs(runs, mode):
@@ -676,11 +682,20 @@ def _as_paragraphs(characters, mode):
 
 def _structured(characters, mode):
     """Held characters read back for described(): each paragraph as _as_paragraphs() gives it, as
-    a Para where its end holds a paragraph style or a bullet."""
+    a Para where its end holds a paragraph style, a suggested one or a bullet."""
+    shown = []
     ends = [style for character, style in _viewed_runs(characters, mode) if character == "\n"]
-    return [Para(runs or [("", {})], end.get("paragraph"), end.get("bullet"))
-            if "paragraph" in end or "bullet" in end else runs
-            for runs, end in zip(_as_paragraphs(characters, mode), ends)]
+    for runs, end in zip(_as_paragraphs(characters, mode), ends):
+        if not any(key in end for key in ("paragraph", "bullet", RESTYLED)):
+            shown.append(runs)
+            continue
+        style, waiting = dict(end.get("paragraph", {})), end.get(RESTYLED, {})
+        if mode == "PREVIEW_SUGGESTIONS_ACCEPTED":
+            for changed in waiting.values():
+                style.update(changed)
+        shown.append(Para(runs or [("", {})], style, end.get("bullet"),
+                          waiting if mode == "SUGGESTIONS_INLINE" else None))
+    return shown
 
 
 def _in_footnote(notes, segment, kind, wanted, mode, suggestion, number):
@@ -791,8 +806,9 @@ class Para:
     namedStyleType, NORMAL_TEXT if not said) and, for a list item, its bullet:
     Para("Text", {"namedStyleType": "HEADING_2", "pageBreakBefore": True}, {"listId": "l"})."""
 
-    def __init__(self, runs, style=None, bullet=None):
+    def __init__(self, runs, style=None, bullet=None, restyled=None):
         self.runs, self.style, self.bullet = runs, dict(style or {}), bullet
+        self.restyled = restyled  # suggestion id -> the style suggested, as Google gives it
 
 
 RULE = object()  # a horizontal rule, as a paragraph for described()
@@ -837,10 +853,11 @@ def described(paragraphs, revision="revision-1", footnotes=None):
                 if runs.start is not None:
                     levels[runs.level]["startNumber"] = runs.start
             runs = runs.runs
-        extra = {}
+        extra, restyled = {}, None
         if isinstance(runs, Para):
             extra = dict(runs.style)
             kind = extra.pop("namedStyleType", "NORMAL_TEXT")
+            restyled = runs.restyled
             if runs.bullet:
                 bullet = dict(runs.bullet)
                 lists.setdefault(bullet["listId"], {"listProperties": {"nestingLevels": [
@@ -919,6 +936,9 @@ def described(paragraphs, revision="revision-1", footnotes=None):
             style["alignment"] = alignment
         style.update(extra)
         paragraph = {"elements": elements, "paragraphStyle": style}
+        if restyled:
+            paragraph[RESTYLED] = {each: {"paragraphStyle": changed}
+                                   for each, changed in restyled.items()}
         if bullet:
             paragraph["bullet"] = bullet
         content.append({"startIndex": start, "endIndex": index, "paragraph": paragraph})
