@@ -385,7 +385,7 @@ class FakeGoogle:
                 if any(character == "\n" for character, _ in characters[first:last]):
                     raise AssertionError("the tools never delete a paragraph's end")
                 removed[first] = {key: value for key, value in characters[first][1].items()
-                                  if key not in (INSERTED, DELETED, "footnote")}
+                                  if key not in (INSERTED, DELETED, RELOOKED, "footnote")}
                 if mode == "SUGGEST":
                     # As seen at Google on 16 November 2026: text suggested for deletion stays,
                     # marked, and a suggested insertion at its start stands just before it.
@@ -415,6 +415,7 @@ class FakeGoogle:
                 added = []
                 look.pop(INSERTED, None)
                 look.pop(DELETED, None)
+                look.pop(RELOOKED, None)
                 if mode == "SUGGEST":
                     look[INSERTED] = [suggestion]
                 for character in wanted["text"]:
@@ -518,6 +519,13 @@ class FakeGoogle:
                 if first is None or last is None or first >= last:
                     return refuse("Invalid requests[%d].updateTextStyle: bad range" % number)
                 for _, style in characters[first:last]:
+                    if mode == "SUGGEST" and not style.get(INSERTED):
+                        # As seen at Google on 29 November 2026: on text already there, its own
+                        # look stays and the change waits as a suggestion.
+                        style.setdefault(RELOOKED, {})[suggestion] = {
+                            field: copy.deepcopy(wanted["textStyle"].get(field))
+                            for field in wanted["fields"].split(",")}
+                        continue
                     for field in wanted["fields"].split(","):
                         if field in wanted["textStyle"]:
                             style[field] = copy.deepcopy(wanted["textStyle"][field])
@@ -648,11 +656,13 @@ BULLET_PRESETS = (
 VIEWS = ("SUGGESTIONS_INLINE", "PREVIEW_SUGGESTIONS_ACCEPTED", "PREVIEW_WITHOUT_SUGGESTIONS")
 INSERTED, DELETED = "suggestedInsertionIds", "suggestedDeletionIds"
 RESTYLED = "suggestedParagraphStyleChanges"  # on a paragraph's end: suggestion id -> its style
+RELOOKED = "suggestedTextStyleChanges"  # on a character: suggestion id -> the fields of its look suggested
 
 
 def _viewed_runs(runs, mode):
     """(text, style) pieces as a view mode shows them. A piece's style may hold INSERTED or DELETED,
-    a list of suggestion ids, which Google gives on the text run itself, not in its style."""
+    a list of suggestion ids, or RELOOKED, which Google gives on the text run itself, not in its
+    style."""
     if mode == "SUGGESTIONS_INLINE":
         return [[text, dict(style)] for text, style in runs]
     dropped = DELETED if mode == "PREVIEW_SUGGESTIONS_ACCEPTED" else INSERTED
@@ -660,7 +670,11 @@ def _viewed_runs(runs, mode):
     for text, style in runs:
         if style.get(dropped) and text != "\n":
             continue
-        style = {key: value for key, value in style.items() if key not in (INSERTED, DELETED)}
+        waiting = style.get(RELOOKED, {}) if mode == "PREVIEW_SUGGESTIONS_ACCEPTED" else {}
+        style = {key: value for key, value in style.items()
+                 if key not in (INSERTED, DELETED, RELOOKED)}
+        for changed in waiting.values():
+            style.update(changed)
         shown.append([text, style])
     return shown
 
@@ -927,7 +941,12 @@ def described(paragraphs, revision="revision-1", footnotes=None):
                     continue
             end = index + _units(text)
             run = {"content": text,
-                   "textStyle": {k: v for k, v in style.items() if k not in (INSERTED, DELETED)}}
+                   "textStyle": {k: v for k, v in style.items()
+                                 if k not in (INSERTED, DELETED, RELOOKED)}}
+            if style.get(RELOOKED):
+                run[RELOOKED] = {each: {"textStyle": changed, "textStyleSuggestionState": {
+                    field + "Suggested": True for field in changed}}
+                    for each, changed in style[RELOOKED].items()}
             run.update({k: list(v) for k, v in style.items() if k in (INSERTED, DELETED)})
             elements.append({"startIndex": index, "endIndex": end, "textRun": run})
             index = end

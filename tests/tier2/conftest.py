@@ -491,3 +491,30 @@ def set_paragraph(fake, env, tmp_path, capsys):
     run.document()
     run.format(QUOTED)
     return run
+
+
+@pytest.fixture
+def set_text(fake, env, tmp_path, capsys):
+    """Run set-text, to underline two phrases, against a document held piece by piece: three
+    paragraphs, the second ending in a footnote's mark, and a list of its own."""
+    import json
+
+    from googledocstools import set_text as module
+    from tests.conftest import FOOTNOTE
+    from tests.tier1.test_doc_format import QUOTE
+
+    file = tmp_path / "phrases for chapter 1.json"
+    run = command_runner(module, fake, env, capsys, first=[str(file), "--as", "underline"])
+
+    def document(paragraphs, footnotes=None):
+        fake.add_document(DOC_ID, DOC_NAME, ["root"], paragraphs, footnotes=footnotes)
+
+    run.file = file
+    run.document = document
+    run.list = lambda listed: file.write_text(json.dumps(listed, ensure_ascii=False),
+                                              encoding="utf-8")
+    run.document(["The first paragraph, with a common pair.",
+                  [(QUOTE, {}), (FOOTNOTE, {"footnote": "n-1"})],
+                  "Another, with a common pair too."], {"n-1": "A note."})
+    run.list([{"id": "U1", "find": "a common pair", "occurrence": 1}, {"find": "long quotation"}])
+    return run

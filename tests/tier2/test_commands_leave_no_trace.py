@@ -18,7 +18,7 @@ RUN = "import runpy, sys; sys.dont_write_bytecode = False; sys.argv = sys.argv[1
                                      "replace-picture", "count-doc",
                                      "check-typography", "edit-doc",
                                      "check-doc-format", "insert-paragraphs",
-                                     "insert-footnote", "set-paragraph"])
+                                     "insert-footnote", "set-paragraph", "set-text"])
 def test_a_run_writes_no_bytecode_into_the_checkout(tmp_path, command):
     package = tmp_path / "googledocstools"
     package.mkdir()
