@@ -534,7 +534,7 @@ fewer); and a body, list, block quote or footnote paragraph that starts with a t
 out, the first-line indent does that`), whose first-line indent `--fix` then leaves alone, since
 the tab would carry the line on past it. What a paragraph has is what it sets itself, else what its named style sets in the
 document, else Google's default (Arial 11, single spacing). A paragraph with no text, or only spaces,
-is never checked or fixed. With `"start_at": "heading_2"` in the format file, everything before the
+is never checked or fixed, but for a page break where the format says (`page_break_before`), since that shows on the page. With `"start_at": "heading_2"` in the format file, everything before the
 first heading 2 (a book's title page and contents, laid out by hand) is left alone too, and the
 report says how many paragraphs that was; the page is still checked. With a `footnote` part, each
 footnote's paragraphs are checked too, in the order of their marks, a footnote marked in what
@@ -586,6 +586,7 @@ The format file, every part optional (`check-doc-format.example.json` in this fo
 | `start_at` | `title` or `heading_1` to `heading_6`: check and fix nothing before the first paragraph of that kind. Not a part, a setting of the whole file. |
 | `page` | `size`: `letter`, `a4` or `[width, height]` in inches; `margins_inches`: one number for all four. |
 | `body` (normal text), `list` (list items) | `font`, `size` (points), `line_spacing` (a multiple of single: 2 is double), `first_line_indent_inches`, `left_indent_inches` (the whole paragraph's indent; both measured from the margin, so a first line level with the rest has the two equal, and one less than the left indent hangs), `right_indent_inches` (from the right margin). |
+| `body`, `list`, `block_quote` | Also `page_break_before` (`true` or `false`), read from the paragraph or else its named style, on an empty paragraph too (for this setting only). Without it, page breaks on these are not checked. Not for footnotes, nor text in a table, where Google has none. |
 | `footnote` | The same six, for every paragraph of every footnote, reported as `footnote N` with its first words. Without the part, footnotes are not checked. |
 | `block_quote` | The same six, and `paragraphs`: a list of the opening words of each block quote, which must each start exactly one paragraph. Without any listed, no paragraph is a block quote. |
 | `title`, `heading_1` to `heading_6` | `font`, `size`, `bold`, `colour` (`#rrggbb`), `alignment` (`left`, `centre`, `right`, `justified`), `page_break_before`, `keep_with_next`, `pattern` (a regular expression the heading's text must match). |
@@ -616,7 +617,7 @@ Gives the one paragraph that holds `WORDS` the format file's `block_quote` or `b
 is `check-doc-format`'s), as a Google Docs suggestion for its editors to accept or reject, or
 outright with `--direct`. `WORDS` must be in the document exactly once, within one paragraph and
 outside a pending suggestion, and the paragraph normal text, not a list item. Only what does not
-match is set (font, size, line spacing, indents), and only in that paragraph; never a character of
+match is set (font, size, line spacing, indents, a page break), and only in that paragraph; never a character of
 its text, a footnote's mark, bold or italic. It is one change, made only if the document is as it
 was when read; afterwards the command reads the document again, as it would be with the suggestions
 accepted, and checks that the paragraph has the format and the text and marks it had.
@@ -771,7 +772,7 @@ No test reaches Google or the network: a stand-in (`tests/conftest.py`) answers 
 and records every call, so the tests assert exactly which calls were made and that the read-only
 commands wrote nothing; the sign-in's listener is stood in for too, and the real transport is tried
 only against a server on this machine. Every document, account, id and token in the tests is
-invented. 1156 tests, in about 14 seconds; coverage of `googledocstools/` 99% (the five statements
+invented. 1168 tests, in about 15 seconds; coverage of `googledocstools/` 99% (the five statements
 not run build the picture-and-caption requests that no command here makes yet). The stand-in also
 holds pending suggestions and answers Google's suggestions view modes, as Google's reference
 describes them. `tests/tier1/` are pure functions,
@@ -923,6 +924,11 @@ are still to come.
 - 29 November 2026: the example format's block quote had a hanging first line (first-line indent 0
   with a left indent of 0.5 in, both measured from the margin); it is now level, with the two equal.
   Change a format file made from it. `check-doc-format` and `set-paragraph` warn of one that hangs.
+- 29 November 2026: `insert-paragraphs` no longer gives new paragraphs the page break and keep-with-next
+  of a heading they go in just before, when the heading sets them on itself. Since 21 November it did:
+  look for body paragraphs that start a page, which `check-doc-format` now finds and takes off.
+- 29 November 2026: `check-doc-format` takes `page_break_before` for `body`, `list` and `block_quote`,
+  and checks empty paragraphs for it too. A format file without it works as before.
 
 ## Contributing
 

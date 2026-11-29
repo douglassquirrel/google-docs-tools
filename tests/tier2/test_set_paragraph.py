@@ -295,3 +295,13 @@ def test_body_text_is_not_warned_of_a_hanging_block_quote(set_paragraph):
         QUOTED["block_quote"], first_line_indent_inches=0, left_indent_inches=0.5, paragraphs=[])))
     result = set_paragraph("--as", "body", "--direct")
     assert (result.code, "Warning" in result.out) == (0, False)
+
+
+def test_a_page_break_the_part_says_is_off_is_taken_off_with_the_rest(set_paragraph, fake):
+    set_paragraph.document(["Body text.", Para(QUOTE, dict(SET_OFF, pageBreakBefore=True))])
+    set_paragraph.format(dict(QUOTED, block_quote=dict(QUOTED["block_quote"],
+                                                       page_break_before=False)))
+    result = set_paragraph("--direct")
+    assert (result.code, result.err) == (0, "")
+    assert "Set: page break before off" in result.out
+    assert styles(fake)[1]["pageBreakBefore"] is False

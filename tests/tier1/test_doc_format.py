@@ -690,3 +690,78 @@ def test_a_block_quote_whose_first_line_starts_left_of_the_rest_is_warned_of(fir
 def test_no_other_part_is_warned_of_and_a_hanging_list_item_is_usual():
     assert warning({"list": {"first_line_indent_inches": 0.25, "left_indent_inches": 0.5},
                     "body": {"first_line_indent_inches": 0, "left_indent_inches": 0.5}}) == ""
+
+
+# beyond-ai's Request 19: page breaks on body text.
+BROKEN = {"pageBreakBefore": True}
+NO_BREAKS = dict(QUOTED, body=dict(QUOTED["body"], page_break_before=False),
+                 list=dict(QUOTED["list"], page_break_before=False),
+                 block_quote=dict(QUOTED["block_quote"], page_break_before=False))
+
+
+def broken():
+    """A chapter each of whose paragraphs starts a page, its empty ones too."""
+    return document([
+        Para("Chapter 1: A start", dict(H2, **BROKEN)), Para("Body text.", BROKEN),
+        Para("An item.", dict(LISTED, **BROKEN), {"listId": "list-1"}),
+        Para(QUOTE, dict(SET_OFF, **BROKEN)), Para("", BROKEN),
+        Para("  ", dict(LISTED, **BROKEN), {"listId": "list-1"}), "More body text."])
+
+
+def test_page_break_before_is_a_key_of_body_list_and_block_quote_and_not_of_footnotes():
+    assert parse_format(json.dumps(NO_BREAKS)) == NO_BREAKS
+    with pytest.raises(FormatError) as refused:
+        parse_format(json.dumps({"footnote": {"page_break_before": False},
+                                 "body": {"page_break_before": "no"}}))
+    assert refused.value.problems == ['footnote: unknown key "page_break_before"',
+                                      'body: "page_break_before" must be true or false']
+
+
+def test_each_body_list_and_quoted_paragraph_with_a_page_break_is_reported_and_the_empty_too():
+    checked = check(broken(), NO_BREAKS)
+    assert [(problem.group, problem.beginning) for problem in checked.problems] == [
+        ("body text: page break before not off", "Body text."),
+        ("list items: page break before not off", "An item."),
+        ("block quote: page break before not off", QUOTE),
+        ("body text: page break before not off", "(an empty paragraph)"),
+        ("list items: page break before not off", "(an empty paragraph)")]
+
+
+def test_the_fix_takes_each_page_break_off_and_sets_nothing_else():
+    requests = [request for fix in check(broken(), NO_BREAKS).fixes for request in fix.requests]
+    assert [request["updateParagraphStyle"]["paragraphStyle"] for request in requests] == [
+        {"pageBreakBefore": False}] * 5
+    assert {request["updateParagraphStyle"]["fields"] for request in requests} == {
+        "pageBreakBefore"}
+
+
+def test_a_format_that_does_not_say_reports_no_page_break_on_body_text():
+    assert check(broken(), QUOTED).problems == []
+
+
+def test_an_empty_paragraph_is_checked_for_its_page_break_only():
+    found = document([Para([("", {"fontSize": dim(30)})], {"lineSpacing": 100}),
+                      Para([("\t ", {"fontSize": dim(30)})], {"lineSpacing": 100})])
+    assert check(found, dict(NO_BREAKS, block_quote={})).problems == []
+
+
+def test_a_page_break_the_named_style_gives_is_reported_too():
+    found = document(["Body text."])
+    found["namedStyles"] = {"styles": [dict(NAMED["styles"][0], paragraphStyle=dict(
+        NAMED["styles"][0]["paragraphStyle"], pageBreakBefore=True))]}
+    assert [problem.group for problem in check(found, NO_BREAKS).problems][-1] == (
+        "body text: page break before not off")
+
+
+def test_an_empty_paragraph_before_start_at_is_left_out():
+    found = document([Para("", BROKEN), Para("Chapter 1: A start", dict(H2, **BROKEN)), "Text."])
+    assert check(found, dict(NO_BREAKS, block_quote={}, start_at="heading_2")).problems == []
+
+
+def test_text_in_a_table_is_never_given_a_page_break_which_google_refuses_there():
+    found = document(["Body text.", "In a table."])
+    inside = found["body"]["content"].pop()
+    found["body"]["content"].append({"startIndex": 12, "endIndex": 24, "table": {"tableRows": [
+        {"tableCells": [{"content": [inside]}]}]}})
+    checked = check(found, {"body": {"page_break_before": True}})
+    assert [problem.beginning for problem in checked.problems] == ["Body text."]

@@ -7,7 +7,18 @@ import sys
 import pytest
 
 from tests.conftest import FOOTNOTE, Para
-from tests.tier1.test_doc_format import H2, H3, LISTED, PAGE, QUOTE, QUOTED, SET_OFF, dim
+from tests.tier1.test_doc_format import (
+    BROKEN,
+    H2,
+    H3,
+    LISTED,
+    NO_BREAKS,
+    PAGE,
+    QUOTE,
+    QUOTED,
+    SET_OFF,
+    dim,
+)
 from tests.tier2.conftest import DOC_ID
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
@@ -457,3 +468,21 @@ def test_fix_warns_of_a_hanging_block_quote_once_and_sets_it(doc_format, fake):
     assert result.code == 0
     assert result.out.splitlines().count(WARNING) == 1
     assert result.out.splitlines()[-1] == "Format: everything matches."
+
+
+# beyond-ai's Request 19.
+def test_fix_takes_page_breaks_off_body_text_and_empty_paragraphs_and_keeps_the_headings(
+        doc_format, fake):
+    doc_format.file.write_text(json.dumps(NO_BREAKS), encoding="utf-8")
+    doc_format.document([Para("Chapter 1: A start", dict(H2, **BROKEN)), Para("Body text.", BROKEN),
+                         Para("An item.", dict(LISTED, **BROKEN), {"listId": "list-1"}),
+                         Para(QUOTE, dict(SET_OFF, **BROKEN)), Para("", BROKEN), "More."])
+    before = fake.paragraphs(DOC_ID)
+    result = doc_format("--fix")
+    assert (result.code, result.err) == (0, "")
+    assert "(an empty paragraph): page break before off" in result.out
+    assert fake.writes() == [CHANGE]
+    assert fake.paragraphs(DOC_ID) == before
+    assert [spec.style.get("pageBreakBefore") if isinstance(spec, Para) else None
+            for spec in fake.structured(DOC_ID)] == [True, False, False, False, False, None]
+    assert doc_format().out == "Format: everything matches.\n"

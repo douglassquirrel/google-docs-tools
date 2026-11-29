@@ -32,8 +32,9 @@ TEXT_KEYS = ("font", "size", "line_spacing", "first_line_indent_inches", "left_i
 INDENTS = ("first_line_indent_inches", "left_indent_inches", "right_indent_inches")
 HEADING_KEYS = ("font", "size", "bold", "colour", "alignment", "page_break_before",
                 "keep_with_next", "pattern")
-PARTS = dict({"page": ("size", "margins_inches"), "body": TEXT_KEYS, "list": TEXT_KEYS,
-              "footnote": TEXT_KEYS, "block_quote": TEXT_KEYS + ("paragraphs",)},
+BROKEN_KEYS = TEXT_KEYS + ("page_break_before",)  # Google has no page break in a footnote
+PARTS = dict({"page": ("size", "margins_inches"), "body": BROKEN_KEYS, "list": BROKEN_KEYS,
+              "footnote": TEXT_KEYS, "block_quote": BROKEN_KEYS + ("paragraphs",)},
              **{name: HEADING_KEYS for name in HEADINGS})
 ALIGNMENTS = {"left": "START", "centre": "CENTER", "right": "END", "justified": "JUSTIFIED"}
 PAGES = {"letter": (612.0, 792.0), "a4": (595.276, 841.89)}  # points
@@ -318,7 +319,8 @@ def _paragraph(styles, structural, part, wanted, place, first_words, body_size, 
             problem(_not(saying(wanted[key])))
             said.append(saying(wanted[key]))
             text_style[field] = sent(wanted[key])
-    tabbed = part in ("body", "list", "footnote", "block_quote") and text.lstrip(" ").startswith("\t")
+    tabbed = (part in ("body", "list", "footnote", "block_quote") and text.strip()
+              and text.lstrip(" ").startswith("\t"))
     for key, field, read, default, sent, saying, matches in PARAGRAPH_SETTINGS:
         if key in wanted and not matches(styles.value(
                 kind, "paragraphStyle", paragraph.get("paragraphStyle", {}), read, default),
@@ -399,6 +401,7 @@ def check(described, fmt):
     heading, before = None, None
     start_at = fmt.get("start_at")
     all_paragraphs = list(_paragraphs_in(described["body"]["content"]))
+    outside_tables = {id(structural) for structural in described["body"]["content"]}
     quotes, unclear, unsure = _block_quotes(all_paragraphs,
                                             fmt.get("block_quote", {}).get("paragraphs", []))
     problems += [Problem("block quote: " + fault, None, "", None) for fault in unsure]
@@ -415,13 +418,24 @@ def check(described, fmt):
                       if "footnoteReference" in element]
         place = ('under "%s"' % heading if heading else
                  'after "%s"' % beginning(before) if before else "at the start")
-        if (first is not None and number < first) or not text.strip() or number in unclear:
-            pass  # the front matter, nothing to format, or perhaps a block quote, perhaps not
+        wanted = fmt.get(part, {})
+        if part not in HEADINGS and id(structural) not in outside_tables:
+            # Google refuses a page break on a paragraph in a table (its reference for paragraphStyle).
+            wanted = {key: value for key, value in wanted.items() if key != "page_break_before"}
+        if (first is not None and number < first) or number in unclear:
+            pass  # the front matter, or perhaps a block quote, perhaps not
+        elif not text.strip():  # nothing in it to format, but a page break on it shows
+            if part in ("body", "list") and "page_break_before" in wanted:
+                found, fixed = _paragraph(
+                    styles, structural, part, {"page_break_before": wanted["page_break_before"]},
+                    place, "(an empty paragraph)", None)
+                problems += found
+                fixes += fixed
         elif part in HEADINGS and part not in fmt and names_headings:
             problems.append(Problem("%s: a level the format does not name" % SHOWN_PART[part],
                                     place, beginning(text), structural["startIndex"]))
         elif part in fmt:
-            found, fixed = _paragraph(styles, structural, part, fmt[part], place,
+            found, fixed = _paragraph(styles, structural, part, wanted, place,
                                       beginning(text), body_size)
             problems += found
             fixes += fixed
