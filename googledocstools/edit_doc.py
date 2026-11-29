@@ -21,7 +21,14 @@ from googledocstools.cli import (
     the_document,
 )
 from googledocstools.edit_list import EditsError, parse_edits
-from googledocstools.editing import EditProblems, check_after, locate, report, requests
+from googledocstools.editing import (
+    EditProblems,
+    check_after,
+    locate,
+    report,
+    requests,
+    uncheckable,
+)
 
 COMMAND = "edit-doc"
 ACCEPTED = "PREVIEW_SUGGESTIONS_ACCEPTED"
@@ -133,12 +140,17 @@ def _run(args, env, send, out):
     missing = check_after(afterwards, located)
     for edit in located:
         out.write("%s %s%s\n" % (report(edit), done,
-                                 ", but NOT in the document afterwards" if edit in missing else ""))
+                                 ", but NOT in the document afterwards" if edit in missing else
+                                 "; could not be checked, as nothing is left there to look for"
+                                 if uncheckable(edit) else ""))
     if missing:
         raise Stop(UNEXPECTED, "%d of the %d edits %s not in the document as expected: look at it "
                    "before running this again." % (len(missing), len(located),
                                                     "is" if len(missing) == 1 else "are"))
-    out.write("%s %s; each is in the document.\n" % (_counted(len(located)), done))
+    unsure = sum(uncheckable(edit) for edit in located)
+    out.write("%s %s; each is in the document%s.\n" % (
+        _counted(len(located)), done,
+        ", but for %d that could not be checked" % unsure if unsure else ""))
     return OK
 
 

@@ -15,8 +15,10 @@ AROUND_CHECK = 15  # characters on each side looked for with an edit's new words
 TOKEN = re.compile(r"\s+|\S+")
 
 Character = namedtuple("Character", "index text suggested inserted", defaults=(False,))
+# check_before and check_after are what stands beside the new words with the whole list made; gone is the
+# old words among them, which must not be there then (None where they are there anyway, elsewhere).
 Located = namedtuple("Located", "edit start old new found_start found_end shown_before "
-                     "shown_after check_before check_after")
+                     "shown_after check_before check_after gone", defaults=(None,))
 
 
 class EditProblems(Exception):
@@ -103,8 +105,7 @@ def _place(stretch, at, edit):
         edit, stretch[first].index if first < len(stretch) else stretch[-1].index + units(
             stretch[-1].text),
         old, new, stretch[at].index, stretch[end - 1].index + units(stretch[end - 1].text),
-        _words_before(text[:first]), _words_after(text[last:]),
-        _plain_edge(stretch[:first], True), _plain_edge(stretch[last:], False))
+        _words_before(text[:first]), _words_after(text[last:]), "", "")
 
 
 def under_a_suggestion(texts, find):
@@ -119,6 +120,45 @@ def under_a_suggestion(texts, find):
         if find in accepted or find in rejected:
             return True
     return False
+
+
+def _accepted(characters):
+    """Text as it is with its suggestions accepted."""
+    return "".join(character.text for character in characters
+                   if character.inserted or not character.suggested)
+
+
+def _with_all_made(texts, placed):
+    """The edits again, each knowing what stands beside its new words once the whole list is made: an
+    edit near another is looked for among that one's new words, not the words it took out."""
+    made, beside = [], {}
+    for stretch in texts:
+        starts = {character.index: at for at, character in enumerate(stretch)}
+        ends = stretch[-1].index + units(stretch[-1].text)
+        here = sorted((one for one in placed if stretch[0].index <= one.start <= ends
+                       and one.found_start in starts),
+                      key=lambda one: (one.start, one.found_start))
+        pieces, at = [], 0  # what stands in the stretch then: (the characters, the edit whose new words)
+        for one in here:
+            first = starts.get(one.start, len(stretch))
+            pieces += [(stretch[at:first], None),
+                       ([Character(one.start, letter, False) for letter in one.new], one)]
+            at = first + len(one.old)
+        pieces.append((stretch[at:], None))
+        made.append(_accepted([each for piece, _ in pieces for each in piece]))
+        for number, (_, one) in enumerate(pieces):
+            if one is not None:
+                beside[one.edit.number] = tuple(
+                    _plain_edge([each for piece, _ in side for each in piece], backwards)
+                    for side, backwards in ((pieces[:number], True), (pieces[number + 1:], False)))
+    whole = "\n".join(made)
+    found = []
+    for one in placed:
+        before, after = beside[one.edit.number]
+        gone = before + one.old + after
+        found.append(one._replace(check_before=before, check_after=after,
+                                  gone=None if gone in whole else gone))
+    return found
 
 
 def locate(described, edits):
@@ -166,7 +206,7 @@ def locate(described, edits):
                 one.edit.name, other.edit.name, one.edit.find, other.edit.find))
     if problems:
         raise EditProblems(problems)
-    return placed
+    return _with_all_made(texts, placed)
 
 
 def requests(located):
@@ -191,8 +231,16 @@ def report(located):
 
 
 def check_after(described, located):
-    """The edits whose new words, with what stood next to them, are not in the document now."""
+    """The edits whose new words, with what stands next to them once the whole list is made, are not
+    in the document now, or whose old words still are."""
     text = "\n".join("".join(character.text for character in stretch)
                      for stretch in stretches(described))
     return [edit for edit in located
-            if edit.check_before + edit.new + edit.check_after not in text]
+            if edit.check_before + edit.new + edit.check_after not in text
+            or (edit.gone is not None and edit.gone in text)]
+
+
+def uncheckable(edit):
+    """Whether nothing is left by which to tell that an edit was made: no new words, nothing beside
+    them, and its old words there elsewhere."""
+    return not (edit.check_before + edit.new + edit.check_after) and edit.gone is None

@@ -2,7 +2,15 @@
 import pytest
 
 from googledocstools.edit_list import Edit
-from googledocstools.editing import EditProblems, check_after, locate, narrowed, report, requests
+from googledocstools.editing import (
+    EditProblems,
+    check_after,
+    locate,
+    narrowed,
+    report,
+    requests,
+    uncheckable,
+)
 from tests.conftest import DELETED, INSERTED, PICTURE, described
 
 
@@ -150,3 +158,56 @@ def test_words_already_under_a_suggestion_are_said_to_be_so_not_missing():
     with pytest.raises(EditProblems) as raised:
         locate(later, [edit("missing words", "x")])
     assert "is not in the document" in raised.value.problems[0]
+
+
+# beyond-ai's Request 21: an edit's surroundings are those with the whole list made.
+def after_all(paragraphs, edits, wanted):
+    """The edits said not to be there, in a document that reads as wanted."""
+    located = locate(described(paragraphs), [edit(find, replace, number=n + 1)
+                                             for n, (find, replace) in enumerate(edits)])
+    return [one.edit.number for one in check_after(described(wanted), located)]
+
+
+BOLD_START = [("Bold opening.", {"bold": True}), (" Then plain words.", {})]
+
+
+@pytest.mark.parametrize("paragraphs,edits,wanted", [
+    ([BOLD_START], [("Bold opening.", ""), (" Then plain words.", "Wholly new text")],
+     ["Wholly new text"]),
+    ([[("Plain words, ", {}), ("italic end.", {"italic": True})]],
+     [("Plain words, ", "New words."), ("italic end.", "")], ["New words."]),
+    ([BOLD_START, "Next. A line."], [("Bold opening.", ""), (" Then plain words.", "New"),
+                                     ("Next.", ""), (" A line.", "Also new")], ["New", "Also new"]),
+    (["One two three four."], [("One", "1"), ("three", "3")], ["1 two 3 four."]),
+    (["One two three four."], [("three", "3"), ("One", "1")], ["1 two 3 four."]),
+])
+def test_edits_near_each_other_are_found_among_each_others_new_words(paragraphs, edits, wanted):
+    assert after_all(paragraphs, edits, wanted) == []
+
+
+def test_an_edit_not_made_near_one_that_was_is_still_said():
+    edits = [("One", "1"), ("three", "3")]
+    assert after_all(["One two three four."], edits, ["One two three four."]) == [1, 2]
+    assert after_all(["One two three four."], edits, ["1 two 3 fourteen."]) == [1, 2]
+    assert after_all([BOLD_START], [("Bold opening.", ""), (" Then plain words.", "New text")],
+                     ["Bold opening.New text"]) == [1]
+
+
+def test_surroundings_still_stop_at_text_in_a_suggestion():
+    located = locate(described([[("One ", {}), ("gone ", {DELETED: ["s"]}), ("two three.", {})]]),
+                     [edit("two", "2"), edit("three", "3", number=2)])
+    assert check_after(described(["One 2 3."]), located) == []
+    assert [one.check_before for one in located] == ["", "2 "]
+
+
+def test_an_emptied_paragraph_is_told_by_its_words_being_gone():
+    edits = [("Gone.", "")]
+    assert after_all(["Gone.", "Kept."], edits, ["Kept."]) == []
+    assert after_all(["Gone.", "Kept."], edits, ["Gone.", "Kept."]) == [1]
+
+
+def test_an_edit_that_leaves_nothing_to_look_for_is_known():
+    located = locate(described(["Gone.", "Kept, all but this.", "Gone.", "Other words."]),
+                     [edit("Gone.", "", occurrence=1), edit(" this", "", number=2),
+                      edit("Other words.", "", number=3)])
+    assert [uncheckable(one) for one in located] == [True, False, False]

@@ -240,3 +240,28 @@ def test_edits_that_touch_are_made_in_the_documents_order_whatever_the_lists(
     assert ["".join(text for text, _ in runs)
             for runs in fake.paragraphs(DOC_ID, "PREVIEW_SUGGESTIONS_ACCEPTED")] == [
         wanted, "The end."]
+
+
+def test_a_list_of_touching_edits_is_reported_made_and_a_dry_run_agrees(edit, fake):
+    edit.document([[("Bold opening.", {"bold": True}), (" Then plain words.", {})], "The end."])
+    edit.write([{"find": "Bold opening.", "replace": ""},
+                {"find": " Then plain words.", "replace": "Wholly new text"}])
+    checked = edit("--dry-run", "--direct")
+    assert (checked.code, checked.out.splitlines()[-1]) == (
+        0, "2 edits checked; nothing changed (--dry-run).")
+    result = edit("--direct")
+    assert (result.code, result.err) == (0, "")
+    assert result.out.splitlines()[-1] == "2 edits made; each is in the document."
+    assert "".join(text for text, _ in fake.paragraphs(DOC_ID)[0]) == "Wholly new text"
+
+
+def test_an_edit_that_leaves_nothing_to_look_for_is_said_not_to_be_checked(edit, fake):
+    edit.document(["A paragraph to empty.", "The end.", "A paragraph to empty."])
+    edit.write([{"id": "E1", "find": "A paragraph to empty.", "replace": "", "occurrence": 1},
+                {"find": "The end.", "replace": "The finish."}])
+    result = edit("--direct")
+    assert (result.code, result.err) == (0, "")
+    assert result.out.splitlines()[0].endswith(
+        "| made; could not be checked, as nothing is left there to look for")
+    assert result.out.splitlines()[-1] == (
+        "2 edits made; each is in the document, but for 1 that could not be checked.")

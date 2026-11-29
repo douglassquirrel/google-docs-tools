@@ -819,7 +819,7 @@ No test reaches Google or the network: a stand-in (`tests/conftest.py`) answers 
 and records every call, so the tests assert exactly which calls were made and that the read-only
 commands wrote nothing; the sign-in's listener is stood in for too, and the real transport is tried
 only against a server on this machine. Every document, account, id and token in the tests is
-invented. 1249 tests, in about 16 seconds; coverage of `googledocstools/` 99% (the five statements
+invented. 1272 tests, in about 16 seconds; coverage of `googledocstools/` 99% (the five statements
 not run build the picture-and-caption requests that no command here makes yet). The stand-in also
 holds pending suggestions and answers Google's suggestions view modes, as Google's reference
 describes them. `tests/tier1/` are pure functions,
@@ -981,6 +981,12 @@ are still to come.
 - 29 November 2026: new command, `set-text`, which underlines given words or makes them plain again,
   and `read-doc --underlines`, which marks underlined text that is not a link. `read-doc` without the
   flag is as before.
+- 29 November 2026: `edit-doc` looks for each edit's new words among what stands beside them with the
+  whole list made, so edits near each other are no longer said to be "NOT in the document" when they
+  are; it also sees old words still there, and says when nothing is left to check an edit by.
+- 29 November 2026: `edit-doc` makes edits that touch in the document's order. Before, an edit that only
+  put words in at the very place where another's changed words began, listed before it, came out
+  wrong ("abc Y def" for "abc new Y"), and the report said both were not in the document.
 
 ## Contributing
 
