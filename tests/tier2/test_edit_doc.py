@@ -218,3 +218,25 @@ def test_an_error_from_google_on_the_second_read_is_exit_4_saying_so(edit, fake)
         "GOOGLE_OAUTH_CLIENT_SECRET": "client-secret-for-tests",
         "GOOGLE_OAUTH_REFRESH_TOKEN": "refresh-token-for-tests"}, send=send)
     assert code == 4 and fake.writes() == [CHANGE]
+
+
+# beyond-ai's Request 21: edits in one list that touch.
+TOUCHING = [
+    ([("abc ", "abc new "), ("def", "Y")], "abc new Y ghi"),  # an insertion where a replacement begins
+    ([("abc ", "abc new "), ("def", "more def")], "abc new more def ghi"),  # two insertions at one place
+    ([("abc ", "abc new "), ("def", "")], "abc new  ghi"),  # an insertion where a deletion begins
+]
+
+
+@pytest.mark.parametrize("edits,wanted", TOUCHING)
+@pytest.mark.parametrize("backwards", [False, True])
+@pytest.mark.parametrize("flags", [[], ["--direct"]])
+def test_edits_that_touch_are_made_in_the_documents_order_whatever_the_lists(
+        edit, fake, edits, wanted, backwards, flags):
+    edit.document(["abc def ghi", "The end."])
+    listed = [{"find": find, "replace": replace} for find, replace in edits]
+    edit.write(listed[::-1] if backwards else listed)
+    edit(*flags)
+    assert ["".join(text for text, _ in runs)
+            for runs in fake.paragraphs(DOC_ID, "PREVIEW_SUGGESTIONS_ACCEPTED")] == [
+        wanted, "The end."]

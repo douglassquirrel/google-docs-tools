@@ -170,10 +170,12 @@ def locate(described, edits):
 
 
 def requests(located):
-    """The requests that make every edit, from the end of the document backwards so that no
+    """The requests that make every edit, from the end of the document backwards (edits at one place in
+    the document's order of the words they were found by, whatever the list's) so that no
     edit moves another: for each, the old words taken out, then the new put in where they were."""
     made = []
-    for edit in sorted(located, key=lambda located: located.start, reverse=True):
+    for edit in sorted(located, key=lambda located: (located.start, located.found_start),
+                       reverse=True):
         if edit.old:
             made.append({"deleteContentRange": {"range": {
                 "startIndex": edit.start, "endIndex": edit.start + units(edit.old)}}})
