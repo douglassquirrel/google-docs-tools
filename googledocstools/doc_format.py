@@ -483,3 +483,15 @@ def report(checked, verbose=False, shown=3):
             _counted(len(checked.problems), "problem"), _counted(len(paragraphs), "paragraph"),
             " and the page" if page else ""))
     return "\n".join(lines) + "\n"
+
+
+def warning(fmt):
+    """A line when a block quote, as the format has it, hangs: its first line starts to the left of
+    the rest. Nothing otherwise; a house may mean it, so it is never a problem."""
+    part = fmt.get("block_quote", {})
+    first, left = part.get("first_line_indent_inches"), part.get("left_indent_inches")
+    if first is None or left is None or first >= left:
+        return ""
+    return ("Warning: the format file's block_quote first-line indent (%s in) is less than its left "
+            "indent (%s in), so a block quote's first line starts to the left of the rest: both are "
+            "measured from the margin.\n" % (_figure(first), _figure(left)))

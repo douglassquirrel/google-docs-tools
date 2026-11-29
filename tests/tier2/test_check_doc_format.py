@@ -385,8 +385,8 @@ def test_fix_sets_a_listed_block_quote_and_leaves_one_already_set(doc_format, fa
     assert result.code == 0, result.out + result.err
     assert result.out.splitlines()[-4:] == [
         "Set:",
-        ('  after "Body text.": It was a long quotation, invented here.: first-line indent 0 in, '
-         "left indent 0.5 in, right indent 0.5 in"),
+        ('  after "Body text.": It was a long quotation, invented here.: first-line indent 1 in, '
+         "left indent 1 in, right indent 0.5 in"),
         "After the fix:", "Format: everything matches."]
     before = fake.files[DOC_ID]["characters"]
     assert doc_format("--fix").code == 0
@@ -429,3 +429,31 @@ def test_the_check_of_unsure_opening_words_is_exit_1(doc_format, fake):
     result = doc_format()
     assert (result.code, result.err) == (1, "")
     assert 'block quote: no paragraph starts "It was a long"' in result.out
+
+
+# beyond-ai's Request 18.
+HANGING = dict(QUOTED, block_quote=dict(QUOTED["block_quote"], first_line_indent_inches=0,
+                                        left_indent_inches=0.5))
+HUNG = {"indentFirstLine": dim(0), "indentStart": dim(36), "indentEnd": dim(36)}
+WARNING = (
+    "Warning: the format file's block_quote first-line indent (0 in) is less than its left indent "
+    "(0.5 in), so a block quote's first line starts to the left of the rest: both are measured "
+    "from the margin.")
+
+
+def test_a_format_whose_block_quote_hangs_is_warned_of_and_changes_no_exit_code_or_count(
+        doc_format, fake):
+    quoting(doc_format, ["Body text.", Para(QUOTE, HUNG)])
+    doc_format.file.write_text(json.dumps(HANGING), encoding="utf-8")
+    result = doc_format()
+    assert (result.code, result.err) == (0, "")
+    assert result.out.splitlines() == ["Format: everything matches.", WARNING]
+
+
+def test_fix_warns_of_a_hanging_block_quote_once_and_sets_it(doc_format, fake):
+    quoting(doc_format, ["Body text.", QUOTE])
+    doc_format.file.write_text(json.dumps(HANGING), encoding="utf-8")
+    result = doc_format("--fix")
+    assert result.code == 0
+    assert result.out.splitlines().count(WARNING) == 1
+    assert result.out.splitlines()[-1] == "Format: everything matches."

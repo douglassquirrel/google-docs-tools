@@ -68,10 +68,10 @@ def test_a_paragraph_whose_format_is_already_in_a_suggestion_is_refused():
 def test_only_what_does_not_match_is_set_and_only_in_that_paragraph():
     found = noted(["Body text.", Para(MARKED, {}), "More."], {"n-1": [" A note."]})
     said, requests = settings(found, chosen(found, WORDS), QUOTED, "block_quote")
-    assert said == ["first-line indent 0 in", "left indent 0.5 in", "right indent 0.5 in"]
+    assert said == ["first-line indent 1 in", "left indent 1 in", "right indent 0.5 in"]
     assert requests == [{"updateParagraphStyle": {
         "range": {"startIndex": 12, "endIndex": 53},
-        "paragraphStyle": {"indentFirstLine": dim(0), "indentStart": dim(36), "indentEnd": dim(36)},
+        "paragraphStyle": {"indentFirstLine": dim(72), "indentStart": dim(72), "indentEnd": dim(36)},
         "fields": "indentFirstLine,indentStart,indentEnd"}}]
 
 

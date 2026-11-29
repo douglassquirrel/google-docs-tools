@@ -21,6 +21,7 @@ from googledocstools.cli import (
     sign_in,
     the_document,
 )
+from googledocstools.doc_format import warning
 from googledocstools.paragraph_format import ParagraphProblem, chosen, listed, settings
 
 COMMAND = "set-paragraph"
@@ -170,7 +171,7 @@ def _run(args, env, send, out):
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while %s: %s."
                    % (progress.step, said(error)))
-    out.write(_listing(args, fmt, found))
+    out.write(_listing(args, fmt, found) + (warning(fmt) if args.part == "block_quote" else ""))
     return OK
 
 

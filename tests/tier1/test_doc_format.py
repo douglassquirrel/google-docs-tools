@@ -4,7 +4,15 @@ import json
 
 import pytest
 
-from googledocstools.doc_format import Fix, FormatError, Problem, check, parse_format, report
+from googledocstools.doc_format import (
+    Fix,
+    FormatError,
+    Problem,
+    check,
+    parse_format,
+    report,
+    warning,
+)
 from tests.conftest import FOOTNOTE, Para, described
 
 PT = "PT"
@@ -263,7 +271,10 @@ def test_the_example_format_file_in_the_checkout_reads_as_it_stands():
                                "right_indent_inches": 0}
     assert example["heading_2"]["pattern"] == "^Chapter \\d+: "
     assert example["footnote"] == {"font": "Times New Roman", "size": 10}
-    assert example["block_quote"] == dict(QUOTED["block_quote"], paragraphs=[])
+    assert example["block_quote"] == {
+        "font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0.5,
+        "left_indent_inches": 0.5, "right_indent_inches": 0.5, "paragraphs": []}
+    assert warning(example) == ""
 
 
 TITLE_PAGE = [
@@ -552,9 +563,9 @@ def test_a_right_indent_not_as_the_format_says_is_reported_and_set():
 
 QUOTED = dict(FORMAT, body=dict(FORMAT["body"], left_indent_inches=0, right_indent_inches=0),
               block_quote={"font": "Times New Roman", "size": 12, "line_spacing": 2,
-                           "first_line_indent_inches": 0, "left_indent_inches": 0.5,
+                           "first_line_indent_inches": 1, "left_indent_inches": 1,
                            "right_indent_inches": 0.5, "paragraphs": ["It was a long"]})
-SET_OFF = {"indentFirstLine": {"unit": PT}, "indentStart": dim(36), "indentEnd": dim(36)}
+SET_OFF = {"indentFirstLine": dim(72), "indentStart": dim(72), "indentEnd": dim(36)}
 QUOTE = "It was a long quotation, invented here."
 
 
@@ -592,12 +603,12 @@ def test_a_paragraph_starting_with_a_block_quotes_opening_words_is_checked_as_on
 def test_a_block_quote_not_indented_is_reported_and_set_and_nothing_else_is():
     checked = check(document(["Body text.", QUOTE]), QUOTED)
     assert [(problem.group, problem.beginning) for problem in checked.problems] == [
-        ("block quote: first-line indent not 0 in", QUOTE),
-        ("block quote: left indent not 0.5 in", QUOTE),
+        ("block quote: first-line indent not 1 in", QUOTE),
+        ("block quote: left indent not 1 in", QUOTE),
         ("block quote: right indent not 0.5 in", QUOTE)]
     assert [fix.requests for fix in checked.fixes] == [[{"updateParagraphStyle": {
         "range": {"startIndex": 12, "endIndex": 52},
-        "paragraphStyle": {"indentFirstLine": dim(0), "indentStart": dim(36), "indentEnd": dim(36)},
+        "paragraphStyle": {"indentFirstLine": dim(72), "indentStart": dim(72), "indentEnd": dim(36)},
         "fields": "indentFirstLine,indentStart,indentEnd"}}]]
 
 
@@ -660,3 +671,22 @@ def test_a_format_with_no_block_quotes_listed_has_none():
 def test_opening_words_match_whatever_their_unicode_form():
     wanted = dict(QUOTED, block_quote=dict(QUOTED["block_quote"], paragraphs=["Café owners"]))
     assert check(document([Para("Café owners said so.", SET_OFF)]), wanted).problems == []
+
+
+# beyond-ai's Request 18: a block quote's first line that hangs.
+@pytest.mark.parametrize("first,left,warned", [
+    (0, 0.5, "(0 in) is less than its left indent (0.5 in)"), (0.5, 1, "(0.5 in) is less than"),
+    (0.5, 0.5, None), (0.75, 0.5, None), (0, 0, None), (None, 0.5, None), (0, None, None),
+])
+def test_a_block_quote_whose_first_line_starts_left_of_the_rest_is_warned_of(first, left, warned):
+    part = {"first_line_indent_inches": first, "left_indent_inches": left}
+    found = warning({"block_quote": {key: value for key, value in part.items() if value is not None}})
+    if warned is None:
+        assert found == ""
+    else:
+        assert warned in found and found.startswith("Warning: ") and found.endswith(".\n")
+
+
+def test_no_other_part_is_warned_of_and_a_hanging_list_item_is_usual():
+    assert warning({"list": {"first_line_indent_inches": 0.25, "left_indent_inches": 0.5},
+                    "body": {"first_line_indent_inches": 0, "left_indent_inches": 0.5}}) == ""

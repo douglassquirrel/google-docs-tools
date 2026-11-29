@@ -558,6 +558,10 @@ words`), and then `--fix` refuses, exit 5, changing nothing: it could set a bloc
 `--fix` sets a listed paragraph as a block quote, and one no longer listed as body text again,
 provided the `body` part says its left and right indents (0 for none). `set-paragraph` does that for
 one paragraph, as a suggestion.
+When the `block_quote` part's first-line indent is less than its left one, so that a block quote's
+first line hangs to the left of the rest, the report ends with a line that says so (`Warning: …`), as
+does `set-paragraph`'s. It is a warning only, for a house that means it: no exit code and no count
+changes.
 
 The format file, every part optional (`check-doc-format.example.json` in this folder is a full one):
 
@@ -569,7 +573,7 @@ The format file, every part optional (`check-doc-format.example.json` in this fo
            "left_indent_inches": 0, "right_indent_inches": 0},
   "list": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0},
   "footnote": {"font": "Times New Roman", "size": 10},
-  "block_quote": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0,
+  "block_quote": {"font": "Times New Roman", "size": 12, "line_spacing": 2, "first_line_indent_inches": 0.5,
                   "left_indent_inches": 0.5, "right_indent_inches": 0.5, "paragraphs": []},
   "heading_2": {"font": "Times New Roman", "size": 16, "bold": true, "colour": "#000000",
                 "alignment": "centre", "page_break_before": true, "keep_with_next": true,
@@ -581,7 +585,7 @@ The format file, every part optional (`check-doc-format.example.json` in this fo
 |---|---|
 | `start_at` | `title` or `heading_1` to `heading_6`: check and fix nothing before the first paragraph of that kind. Not a part, a setting of the whole file. |
 | `page` | `size`: `letter`, `a4` or `[width, height]` in inches; `margins_inches`: one number for all four. |
-| `body` (normal text), `list` (list items) | `font`, `size` (points), `line_spacing` (a multiple of single: 2 is double), `first_line_indent_inches`, `left_indent_inches` (the whole paragraph's indent; both measured from the margin), `right_indent_inches` (from the right margin). |
+| `body` (normal text), `list` (list items) | `font`, `size` (points), `line_spacing` (a multiple of single: 2 is double), `first_line_indent_inches`, `left_indent_inches` (the whole paragraph's indent; both measured from the margin, so a first line level with the rest has the two equal, and one less than the left indent hangs), `right_indent_inches` (from the right margin). |
 | `footnote` | The same six, for every paragraph of every footnote, reported as `footnote N` with its first words. Without the part, footnotes are not checked. |
 | `block_quote` | The same six, and `paragraphs`: a list of the opening words of each block quote, which must each start exactly one paragraph. Without any listed, no paragraph is a block quote. |
 | `title`, `heading_1` to `heading_6` | `font`, `size`, `bold`, `colour` (`#rrggbb`), `alignment` (`left`, `centre`, `right`, `justified`), `page_break_before`, `keep_with_next`, `pattern` (a regular expression the heading's text must match). |
@@ -620,7 +624,7 @@ accepted, and checks that the paragraph has the format and the text and marks it
     $ set-paragraph DOC --words "long quotation" --as block_quote --format book.json
     Document: A draft for tests
     Paragraph: It was a long quotation, invented here.
-    Set: first-line indent 0 in, left indent 0.5 in, right indent 0.5 in
+    Set: left indent 0.5 in, right indent 0.5 in
     Suggested as a block quote; once accepted, the paragraph has the format.
 
 If the format file does not list the paragraph's opening words under `block_quote` (or, for `body`,
@@ -767,7 +771,7 @@ No test reaches Google or the network: a stand-in (`tests/conftest.py`) answers 
 and records every call, so the tests assert exactly which calls were made and that the read-only
 commands wrote nothing; the sign-in's listener is stood in for too, and the real transport is tried
 only against a server on this machine. Every document, account, id and token in the tests is
-invented. 1142 tests, in about 14 seconds; coverage of `googledocstools/` 99% (the five statements
+invented. 1156 tests, in about 14 seconds; coverage of `googledocstools/` 99% (the five statements
 not run build the picture-and-caption requests that no command here makes yet). The stand-in also
 holds pending suggestions and answers Google's suggestions view modes, as Google's reference
 describes them. `tests/tier1/` are pure functions,
@@ -916,6 +920,9 @@ are still to come.
 - 29 November 2026: `check-doc-format` reads an indent set to 0 as 0; it read it as not set, and
   took the named style's instead. A check may report an indent it passed before, or pass one it
   reported.
+- 29 November 2026: the example format's block quote had a hanging first line (first-line indent 0
+  with a left indent of 0.5 in, both measured from the margin); it is now level, with the two equal.
+  Change a format file made from it. `check-doc-format` and `set-paragraph` warn of one that hangs.
 
 ## Contributing
 

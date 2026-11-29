@@ -20,7 +20,7 @@ from googledocstools.cli import (
     sign_in,
     the_document,
 )
-from googledocstools.doc_format import FormatError, check, parse_format, report
+from googledocstools.doc_format import FormatError, check, parse_format, report, warning
 
 COMMAND = "check-doc-format"
 DIFFERS = EXISTS  # 1: something does not match
@@ -120,7 +120,7 @@ def _run(args, env, send, out):
         progress.step = "reading the document"
         described = session.document(args.document)
         checked = check(described, wanted)
-        out.write(report(checked, args.verbose))
+        out.write(report(checked, args.verbose) + warning(wanted))
         if args.fix and checked.unsure:
             raise Stop(UNEXPECTED, "nothing was changed: a block quote that cannot be told from "
                        "body text might be set as body text. Put the format file's opening words "

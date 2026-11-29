@@ -10,11 +10,12 @@ import pytest
 from tests.conftest import FOOTNOTE, Para
 from tests.tier1.test_doc_format import H2, QUOTE, QUOTED, SET_OFF, dim
 from tests.tier2.conftest import DOC_ID
+from tests.tier2.test_check_doc_format import WARNING
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
 ACCEPTED = "PREVIEW_SUGGESTIONS_ACCEPTED"
 LINES = ["Document: A draft for tests", "Paragraph: " + QUOTE]
-INDENTS = "first-line indent 0 in, left indent 0.5 in, right indent 0.5 in"
+INDENTS = "first-line indent 1 in, left indent 1 in, right indent 0.5 in"
 BODY_INDENTS = "first-line indent 0.5 in, left indent 0 in, right indent 0 in"
 
 
@@ -49,11 +50,11 @@ def test_a_paragraph_is_suggested_as_a_block_quote_in_one_write(set_paragraph, f
     assert change["writeControl"] == {"requiredRevisionId": "revision-1", "writeMode": "SUGGEST"}
     assert change["requests"] == [{"updateParagraphStyle": {
         "range": {"startIndex": 12, "endIndex": 53},
-        "paragraphStyle": {"indentFirstLine": dim(0), "indentStart": dim(36), "indentEnd": dim(36)},
+        "paragraphStyle": {"indentFirstLine": dim(72), "indentStart": dim(72), "indentEnd": dim(36)},
         "fields": "indentFirstLine,indentStart,indentEnd"}}]
     assert styles(fake) == [{}, {}, {}]
     assert styles(fake, ACCEPTED)[1] == {
-        "indentFirstLine": dim(0), "indentStart": dim(36), "indentEnd": dim(36)}
+        "indentFirstLine": dim(72), "indentStart": dim(72), "indentEnd": dim(36)}
     assert fake.paragraphs(DOC_ID) == before
     assert fake.footnote(DOC_ID, "n-1") == [[(" A note.", {})]]
     assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
@@ -66,7 +67,7 @@ def test_direct_sets_it_outright_and_the_check_then_passes_it(set_paragraph, doc
     assert (result.code, result.err) == (0, "")
     assert result.out.splitlines()[-1] == "Made a block quote; the paragraph has the format."
     assert sent(fake)[0]["writeControl"] == {"requiredRevisionId": "revision-1"}
-    assert styles(fake)[1] == {"indentFirstLine": dim(0), "indentStart": dim(36),
+    assert styles(fake)[1] == {"indentFirstLine": dim(72), "indentStart": dim(72),
                                "indentEnd": dim(36)}
     doc_format.file.write_text(json.dumps(QUOTED), encoding="utf-8")
     checked = doc_format()
@@ -256,7 +257,7 @@ def test_hostile_words_are_only_words(set_paragraph, fake):
     set_paragraph.document(["Body text.", hostile])
     result = set_paragraph("--words", hostile, "--direct")
     assert (result.code, result.err) == (0, "")
-    assert styles(fake)[1]["indentStart"] == dim(36)
+    assert styles(fake)[1]["indentStart"] == dim(72)
 
 
 def test_the_command_runs_from_any_folder(tmp_path):
@@ -272,3 +273,25 @@ def test_an_error_from_google_on_reading_is_exit_4_with_its_words(set_paragraph,
     result = set_paragraph()
     assert result.code == 4
     assert "while reading the document: " in result.err and "Internal Error" in result.err
+
+
+# beyond-ai's Request 18.
+@pytest.mark.parametrize("first,warned", [(0, True), (0.5, False), (0.75, False)])
+def test_a_block_quote_whose_first_line_would_hang_is_set_and_warned_of(
+        set_paragraph, fake, first, warned):
+    set_paragraph.format(dict(QUOTED, block_quote=dict(
+        QUOTED["block_quote"], first_line_indent_inches=first, left_indent_inches=0.5)))
+    for flags in (["--dry-run"], ["--direct"]):
+        result = set_paragraph(*flags)
+        assert (result.code, result.err) == (0, "")
+        assert (WARNING in result.out.splitlines()) is warned
+        assert ("Warning" in result.out) is warned
+    assert styles(fake, ACCEPTED)[1]["indentStart"] == dim(36)
+
+
+def test_body_text_is_not_warned_of_a_hanging_block_quote(set_paragraph):
+    set_paragraph.document(["Body text.", Para(QUOTE, SET_OFF)])
+    set_paragraph.format(dict(QUOTED, block_quote=dict(
+        QUOTED["block_quote"], first_line_indent_inches=0, left_indent_inches=0.5, paragraphs=[])))
+    result = set_paragraph("--as", "body", "--direct")
+    assert (result.code, "Warning" in result.out) == (0, False)
