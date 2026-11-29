@@ -1,15 +1,12 @@
 """Shared stand-ins. No test reaches Google: FakeGoogle answers in its place, in memory."""
 import base64
 import copy
-import io
 import json
 import re
 import struct
-import zipfile
 import zlib
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote, urlsplit
-from xml.sax.saxutils import escape
 
 import pytest
 
@@ -28,52 +25,10 @@ SIGN_IN_CODE = "4/code-for-tests"
 
 _MAIL_QUERY = re.compile(
     r'^subject:\("([^"]*)"\)(?: from:(\S+))? after:([0-9]{4})/([0-9]{2})/([0-9]{2})$')
-_QUERY = re.compile(
-    r"^'((?:[^'\\]|\\.)*)' in parents and name = '((?:[^'\\]|\\.)*)' and trashed = false$",
-    re.DOTALL,
-)
 
 
-W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
 
-def word_export(body):
-    """An invented Word file, as a zip's bytes, holding the XML given as the body's content.
-
-    Written as Google's export is laid out, with its text in word/document.xml; nothing here
-    is from a real export. Use w_paragraphs() for ordinary paragraphs.
-    """
-    document = ('<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="%s"><w:body>%s'
-                "</w:body></w:document>" % (W, body))
-    made = io.BytesIO()
-    with zipfile.ZipFile(made, "w") as archive:
-        archive.writestr("[Content_Types].xml", "<Types/>")
-        archive.writestr("word/document.xml", document)
-    return made.getvalue()
-
-
-def w_paragraphs(*texts):
-    """The XML of paragraphs of plain text, one run each; an empty text is an empty paragraph."""
-    return "".join("<w:p><w:r><w:t>%s</w:t></w:r></w:p>" % escape(text) if text else "<w:p/>"
-                   for text in texts)
-
-
-def _spec_text(spec):
-    """The text of a paragraph given for described(), worked out here on its own terms."""
-    if isinstance(spec, (Styled, RuleThen, Listed, Para)):
-        spec = spec.runs
-    if spec is RULE:
-        return ""
-    if isinstance(spec, str):
-        return spec
-    return "".join(text for text, _ in spec).replace(PICTURE, "")
-
-
-def _unescape(literal):
-    return re.sub(r"\\(.)", r"\1", literal, flags=re.DOTALL)
-
-
-DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class FakeGoogle:
@@ -96,8 +51,6 @@ class FakeGoogle:
             "expires_in": 3599,
             "token_type": "Bearer",
         }
-        self.copies = 0
-        self.report_occurrences = None  # lie about how many replacements were made
         self.edited_after_reading = False  # a person changes a document just after it is read
         self.edits_left = None  # ...this many times, then no more (None: every time)
         self.edit = None  # what that person does, given the document's entry (default: types "!")
@@ -170,21 +123,6 @@ class FakeGoogle:
         return [(c["method"], c["path"], (c["query"].get("format") or [None])[0])
                 for c in self.calls if c["host"] == "gmail.googleapis.com"]
 
-    def export_of(self, file_id):
-        """The bytes of Google's Word export that the stand-in serves for a document.
-
-        One given as entry["docx"], else, for a document given to add_described(), an invented
-        Word file with a paragraph for each paragraph that has text; for any other, bytes that
-        are not a Word file at all.
-        """
-        entry = self.files[file_id]
-        if "docx" in entry:
-            return entry["docx"]
-        if "described" in entry:
-            texts = [_spec_text(spec) for spec in entry["described"]]
-            return word_export(w_paragraphs(*texts))
-        return b"PK\x03\x04 stand-in Word export of " + file_id.encode("utf-8")
-
     def paragraphs(self, file_id, mode="SUGGESTIONS_INLINE"):
         """The document read back: paragraphs of (text, style) runs, like-styled text merged,
         pending suggestions shown as the view mode asks."""
@@ -240,8 +178,6 @@ class FakeGoogle:
         method, host, path = call["method"], call["host"], call["path"]
         if host == "www.googleapis.com" and path == "/drive/v3/about" and method == "GET":
             return 200, {"user": {"emailAddress": self.account}}
-        if host == "www.googleapis.com" and path == "/drive/v3/files" and method == "GET":
-            return self._list(call)
         if host == "gmail.googleapis.com":
             return self._mail(call)
         if host == "www.googleapis.com" and path == "/upload/drive/v3/files" and method == "POST":
@@ -254,12 +190,12 @@ class FakeGoogle:
         match = re.fullmatch(r"/drive/v3/files/([^/]+)/comments", raw)
         if host == "www.googleapis.com" and match:
             return self._comments(call, unquote(match.group(1)))
-        match = re.fullmatch(r"/drive/v3/files/([^/]+)(/copy|/export)?", raw)
+        match = re.fullmatch(r"/drive/v3/files/([^/]+)", raw)
         if host == "www.googleapis.com" and match:
-            return self._file(call, unquote(match.group(1)), match.group(2))
+            return self._file(call, unquote(match.group(1)))
         match = re.fullmatch(r"/v1/documents/([^/]+):batchUpdate", raw)
         if host == "docs.googleapis.com" and match and method == "POST":
-            return self._replace(call, unquote(match.group(1)))
+            return self._change_document(call, unquote(match.group(1)))
         match = re.fullmatch(r"/v1/documents/([^/:]+)", raw)
         if host == "docs.googleapis.com" and match and method == "GET":
             return self._document(call, unquote(match.group(1)))
@@ -334,58 +270,24 @@ class FakeGoogle:
                      "internalDate": str(int(entry["when"].timestamp()) * 1000),
                      "sizeEstimate": entry["size"], "payload": {"headers": headers}}
 
-    def _list(self, call):
-        match = _QUERY.match(call["query"].get("q", [""])[0])
-        if not match:
-            return 400, {"error": {"code": 400, "message": "Invalid Value"}}
-        folder, name = _unescape(match.group(1)), _unescape(match.group(2))
-        found = [
-            {"id": f["id"], "name": f["name"], "webViewLink": self.link(f["id"])}
-            for f in self.files.values()
-            if folder in f["parents"] and f["name"] == name and not f["trashed"]
-        ]
-        return 200, {"files": found}
-
-    def _file(self, call, file_id, action):
+    def _file(self, call, file_id):
         entry = self.files.get(file_id)
         if entry is None:
             return 404, {"error": {"code": 404, "message": "File not found: %s." % file_id}}
-        if action is None and call["method"] == "GET":
+        if call["method"] == "GET":
             described = {k: entry[k] for k in ("id", "name", "mimeType", "trashed")}
             if "webViewLink" in call["query"].get("fields", [""])[0]:
                 described["webViewLink"] = self.link(file_id)
             return 200, described
-        if action == "/export" and call["method"] == "GET":
-            if call["query"].get("mimeType") == [DOCX]:
-                if entry.get("export_refused"):
-                    return 403, {"error": {"code": 403, "message": "This file is too large to "
-                                           "be exported."}}
-                return 200, self.export_of(file_id)
-            if call["query"].get("mimeType") != ["text/plain"]:
-                return 400, {"error": {"code": 400, "message": "Bad export type"}}
-            text = entry["text"]
-            if "characters" in entry:
-                text = "".join(character for character, _ in entry["characters"])
-            return 200, ("\ufeff" + text).encode("utf-8")
-        if action == "/copy" and call["method"] == "POST":
-            wanted = json.loads(call["body"].decode("utf-8"))
-            self.copies += 1
-            new_id = "copy-%d" % self.copies
-            self.add(new_id, wanted.get("name", "Copy of " + entry["name"]), entry["mimeType"],
-                     wanted.get("parents", ["root"]), entry["text"])
-            return 200, {"id": new_id, "name": self.files[new_id]["name"],
-                         "webViewLink": self.link(new_id)}
         return 405, {"error": {"code": 405, "message": "Method not allowed"}}
 
     def _document(self, call, doc_id):
         entry = self.files.get(doc_id)
         if entry is None or entry["mimeType"] != DOC:
             return 404, {"error": {"code": 404, "message": "Requested entity was not found."}}
-        if call["query"].get("fields") == ["documentId"]:
-            return 200, {"documentId": doc_id}
         mode = call["query"].get("suggestionsViewMode", ["SUGGESTIONS_INLINE"])[0]
         if set(call["query"]) - {"suggestionsViewMode"}:
-            raise AssertionError("the tools ask for the id only, or for everything")
+            raise AssertionError("the tools ask for everything")
         if self.suggestions_hidden and "suggestionsViewMode" in call["query"]:
             return 403, {"error": {"code": 403, "message": "You do not have permission to access "
                                    "the document suggestions.", "status": "PERMISSION_DENIED"}}
@@ -423,24 +325,13 @@ class FakeGoogle:
             entry["revision"] = "revision-%d" % (int(entry["revision"].rsplit("-", 1)[1]) + 1)
         return 200, answer
 
-    def _replace(self, call, doc_id):
+    def _change_document(self, call, doc_id):
         entry = self.files.get(doc_id)
         if entry is None:
             return 404, {"error": {"code": 404, "message": "Requested entity was not found."}}
-        if "characters" in entry:
-            return self._change(entry, doc_id, json.loads(call["body"].decode("utf-8")))
-        replies = []
-        for request in json.loads(call["body"].decode("utf-8"))["requests"]:
-            wanted = request["replaceAllText"]
-            find = wanted["containsText"]["text"]
-            if not wanted["containsText"].get("matchCase"):
-                raise AssertionError("the tools always match case")
-            count = entry["text"].count(find)
-            entry["text"] = entry["text"].replace(find, wanted["replaceText"])
-            if self.report_occurrences is not None:
-                count = self.report_occurrences
-            replies.append({"replaceAllText": {"occurrencesChanged": count} if count else {}})
-        return 200, {"documentId": doc_id, "replies": replies}
+        if "characters" not in entry:
+            raise AssertionError("this stand-in document was not added piece by piece")
+        return self._change(entry, doc_id, json.loads(call["body"].decode("utf-8")))
 
     def _change(self, entry, doc_id, body):
         """Apply every request or none, as the Docs API does, and only at the revision asked."""

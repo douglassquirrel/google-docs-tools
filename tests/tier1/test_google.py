@@ -22,13 +22,6 @@ def signed_in(fake):
     return session
 
 
-def test_a_query_literal_is_quoted_with_quotes_and_backslashes_escaped():
-    assert google.query_literal("plain") == "'plain'"
-    assert google.query_literal("it's") == "'it\\'s'"
-    assert google.query_literal("back\\slash") == "'back\\\\slash'"
-    assert google.query_literal("\\'") == "'\\\\\\''"
-
-
 def test_refresh_posts_the_form_to_the_token_address_and_keeps_the_access_token(fake):
     session = google.Google(fake, 12)
     session.refresh(CLIENT_ID, CLIENT_SECRET, REFRESH_TOKEN)
@@ -100,75 +93,6 @@ def test_an_id_with_hostile_characters_stays_one_piece_of_the_address(fake):
     assert fake.calls[-1]["raw_path"] == "/drive/v3/files/a%2Fb%3Fc%23d%20e"
 
 
-def test_named_in_folder_finds_only_that_name_in_that_folder_and_not_in_the_bin(fake):
-    fake.add("folder-1", "Weekly", FOLDER)
-    fake.add("a", "2026-10-12 issue", DOC, ["folder-1"])
-    fake.add("b", "2026-10-12 issue", DOC, ["other-folder"])
-    fake.add("c", "2026-10-19 issue", DOC, ["folder-1"])
-    fake.add("d", "2026-10-12 issue", DOC, ["folder-1"], trashed=True)
-    found = signed_in(fake).named_in_folder("folder-1", "2026-10-12 issue")
-    assert [f["id"] for f in found] == ["a"]
-    assert found[0]["webViewLink"] == fake.link("a")
-    assert fake.calls[-1]["query"]["fields"] == ["files(id,name,webViewLink)"]
-
-
-def test_named_in_folder_is_empty_when_nothing_matches(fake):
-    assert signed_in(fake).named_in_folder("folder-1", "anything") == []
-
-
-def test_a_name_with_hostile_characters_is_matched_as_text_not_as_a_query(fake):
-    fake.add("a", HOSTILE, DOC, ["folder-1"])
-    fake.add("b", "innocent", DOC, ["folder-1"])
-    found = signed_in(fake).named_in_folder("folder-1", HOSTILE)
-    assert [f["id"] for f in found] == ["a"]
-
-
-def test_text_of_exports_plain_text_without_the_byte_order_mark(fake):
-    fake.add("doc-1", "Template", DOC, text="[DATE]: 🐿️ [TITLE]\nHello")
-    assert signed_in(fake).text_of("doc-1") == "[DATE]: 🐿️ [TITLE]\nHello"
-    call = fake.calls[-1]
-    assert (call["method"], call["path"]) == ("GET", "/drive/v3/files/doc-1/export")
-    assert call["query"] == {"mimeType": ["text/plain"]}
-
-
-def test_docx_of_asks_for_the_word_export_and_gives_its_bytes_whole(fake):
-    fake.add("doc-1", "Issue", DOC, text="x")
-    fake.files["doc-1"]["docx"] = b"PK\x03\x04\x00binary\xff\xfe\r\n"
-    assert signed_in(fake).docx_of("doc-1") == b"PK\x03\x04\x00binary\xff\xfe\r\n"
-    call = fake.calls[-1]
-    assert (call["method"], call["path"]) == ("GET", "/drive/v3/files/doc-1/export")
-    assert call["query"] == {"mimeType": [
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]}
-
-
-def test_copy_into_names_the_copy_and_its_one_parent_folder(fake):
-    fake.add("doc-1", "Template", DOC, text="body")
-    made = signed_in(fake).copy_into("doc-1", HOSTILE, "folder-1")
-    call = fake.calls[-1]
-    assert (call["method"], call["path"]) == ("POST", "/drive/v3/files/doc-1/copy")
-    assert call["query"] == {"fields": ["id,name,webViewLink"]}
-    assert call["headers"]["Content-Type"] == "application/json; charset=utf-8"
-    assert json.loads(call["body"].decode("utf-8")) == {"name": HOSTILE, "parents": ["folder-1"]}
-    assert made == {"id": "copy-1", "name": HOSTILE, "webViewLink": fake.link("copy-1")}
-
-
-def test_replace_text_matches_case_and_reports_how_many_were_changed(fake):
-    fake.add("doc-2", "Issue", DOC, text="[DATE] and [date] and [DATE]")
-    changed = signed_in(fake).replace_text("doc-2", "[DATE]", "12 Oct 2026")
-    call = fake.calls[-1]
-    assert (call["method"], call["host"], call["path"]) == (
-        "POST", "docs.googleapis.com", "/v1/documents/doc-2:batchUpdate")
-    assert json.loads(call["body"].decode("utf-8")) == {"requests": [{"replaceAllText": {
-        "containsText": {"text": "[DATE]", "matchCase": True}, "replaceText": "12 Oct 2026"}}]}
-    assert changed == 2
-    assert fake.files["doc-2"]["text"] == "12 Oct 2026 and [date] and 12 Oct 2026"
-
-
-def test_replace_text_counts_nought_when_google_leaves_the_count_out(fake):
-    fake.add("doc-2", "Issue", DOC, text="nothing to fill")
-    assert signed_in(fake).replace_text("doc-2", "[DATE]", "12 Oct 2026") == 0
-
-
 def test_account_is_the_address_google_gives_for_the_token(fake):
     fake.account = "someone@example.org"
     assert signed_in(fake).account() == "someone@example.org"
@@ -234,16 +158,6 @@ def test_a_refused_sign_in_code_is_a_refused_sign_in(fake):
     with pytest.raises(google.SignInRefused):
         google.Google(fake, 30).exchange(
             CLIENT_ID, CLIENT_SECRET, "wrong", "a-verifier", "http://127.0.0.1:5000")
-
-
-def test_document_id_asks_the_docs_api_for_the_id_only(fake):
-    fake.add("doc-1", "Template", DOC)
-    assert signed_in(fake).document_id("doc-1") == "doc-1"
-    call = fake.calls[-1]
-    assert (call["method"], call["host"], call["path"]) == (
-        "GET", "docs.googleapis.com", "/v1/documents/doc-1")
-    assert call["query"] == {"fields": ["documentId"]}
-    assert call["headers"]["Authorization"] == "Bearer " + ACCESS_TOKEN
 
 
 def test_document_asks_the_docs_api_for_the_whole_description(fake):

@@ -5,7 +5,7 @@ From online-publishing-tools (its publishingtools/google.py as of 1 November 202
 Every call goes through one `send(method, url, headers, body, timeout)` function, which
 returns (status, body bytes) or raises Unreachable. The commands use `https_send`; the tests
 put a stand-in in its place. Ids, names and text are data: they are percent-encoded into an
-address, quoted into a query or JSON-encoded into a body, never pasted in as they are.
+address or JSON-encoded into a body, never pasted in as they are.
 """
 import json
 import secrets
@@ -26,7 +26,6 @@ UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 DOCS = "https://docs.googleapis.com/v1"
 DOC_TYPE = "application/vnd.google-apps.document"
 FOLDER_TYPE = "application/vnd.google-apps.folder"
-DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
 class Unreachable(Exception):
@@ -69,11 +68,6 @@ def https_send(method, url, headers, body, timeout):
 def _boundary():
     """A boundary between the parts of an upload: random, so it is next to never in the bytes."""
     return "google-docs-tools-" + secrets.token_hex(16)
-
-
-def query_literal(text):
-    """Text as a quoted value in a Drive search, so that it can only ever be a value."""
-    return "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
 def _json(status, body):
@@ -132,7 +126,7 @@ class Google:
         self.token = answer["access_token"]
         return answer
 
-    def _call(self, method, url, query=None, body=None, missing_is_none=False, raw=False,
+    def _call(self, method, url, query=None, body=None, missing_is_none=False,
               parts=None):
         """parts, for an upload: (the content type, the bytes) sent as they are."""
         headers = {"Authorization": "Bearer %s" % self.token}
@@ -151,8 +145,6 @@ class Google:
             return None
         if status != 200:
             raise Answered(status, _message(_json(status, answered)))
-        if raw:
-            return answered
         answer = _json(status, answered)
         if not isinstance(answer, dict):
             raise Answered(status, "an answer that is not JSON")
@@ -165,44 +157,6 @@ class Google:
             "GET", "%s/files/%s" % (DRIVE, quote(file_id, safe="")),
             {"fields": "id,name,mimeType,trashed,webViewLink"}, missing_is_none=True,
         )
-
-    def named_in_folder(self, folder_id, name):
-        """The files with exactly this name in this folder and not in the bin."""
-        wanted = "%s in parents and name = %s and trashed = false" % (
-            query_literal(folder_id), query_literal(name))
-        answer = self._call(
-            "GET", DRIVE + "/files", {"q": wanted, "fields": "files(id,name,webViewLink)"})
-        return answer.get("files", [])
-
-    def text_of(self, file_id):
-        """A Google Doc's text, as plain text."""
-        answered = self._call(
-            "GET", "%s/files/%s/export" % (DRIVE, quote(file_id, safe="")),
-            {"mimeType": "text/plain"}, raw=True,
-        )
-        return answered.decode("utf-8", errors="replace").lstrip("\ufeff")
-
-    def docx_of(self, file_id):
-        """A Google Doc as Google's own Word export gives it: the file's bytes, whole."""
-        return self._call(
-            "GET", "%s/files/%s/export" % (DRIVE, quote(file_id, safe="")),
-            {"mimeType": DOCX_TYPE}, raw=True,
-        )
-
-    def copy_into(self, file_id, name, folder_id):
-        """Copy a file into a folder under a new name. The folder is always named."""
-        return self._call(
-            "POST", "%s/files/%s/copy" % (DRIVE, quote(file_id, safe="")),
-            {"fields": "id,name,webViewLink"}, body={"name": name, "parents": [folder_id]},
-        )
-
-    def document_id(self, document_id):
-        """Ask the Docs API (not Drive) for a document: its id, as the Docs API gives it."""
-        answer = self._call(
-            "GET", "%s/documents/%s" % (DOCS, quote(document_id, safe="")),
-            {"fields": "documentId"},
-        )
-        return answer.get("documentId")
 
     def document(self, document_id, view=None):
         """A document as the Docs API describes it: its revision and every piece of its body.
@@ -220,17 +174,6 @@ class Google:
             "POST", "%s/documents/%s:batchUpdate" % (DOCS, quote(document_id, safe="")),
             body={"requests": requests, "writeControl": control},
         )
-
-    def replace_text(self, document_id, find, replacement):
-        """Replace every exact occurrence of some text in a document; how many were changed."""
-        answer = self._call(
-            "POST", "%s/documents/%s:batchUpdate" % (DOCS, quote(document_id, safe="")),
-            body={"requests": [{"replaceAllText": {
-                "containsText": {"text": find, "matchCase": True}, "replaceText": replacement,
-            }}]},
-        )
-        replies = answer.get("replies") or [{}]
-        return int((replies[0].get("replaceAllText") or {}).get("occurrencesChanged", 0))
 
     def comments(self, file_id):
         """Every comment on a file that is not deleted, replies and all, reading every page."""
