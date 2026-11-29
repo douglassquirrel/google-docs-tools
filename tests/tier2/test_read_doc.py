@@ -12,7 +12,7 @@ from tests.tier2.conftest import DOC_ID, DOC_NAME
 def test_help_names_the_document_and_the_flags_and_contacts_nothing(read, fake):
     result = read("--help", defaults=False)
     assert result.code == 0
-    for word in ("DOC", "--highlights", "--title", "--footnotes", "--timeout", "changes nothing",
+    for word in ("DOC", "--highlights", "--underlines", "--title", "--footnotes", "--timeout", "changes nothing",
                  "list items"):
         assert word in result.out
     assert fake.calls == []
@@ -176,3 +176,12 @@ def test_without_footnotes_the_footnotes_text_is_not_printed(read, fake):
     fake.files[DOC_ID]["footnotes"] = {"n-1": [" A note."]}
     result = read()
     assert result.out == "A line\n\n<!-- not written: a footnote reference -->\n"
+
+
+def test_underlines_are_marked_only_when_asked(read, fake):
+    fake.add_described(DOC_ID, "A draft", ["root"], [
+        [("Some ", {}), ("words", {"underline": True}), (" underlined.", {})]])
+    assert read().out == "Some words underlined.\n"
+    marked = read("--underlines")
+    assert (marked.code, marked.out) == (0, "Some <u>words</u> underlined.\n")
+    assert fake.writes() == []

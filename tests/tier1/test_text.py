@@ -1,7 +1,8 @@
 """The document as text: headings, rules, what cannot be written, highlights. Pure."""
-from googledocstools.document import Paragraph
+from googledocstools.document import Paragraph, paragraphs
 from googledocstools.markup import Span
 from googledocstools.text import as_text
+from tests.conftest import described
 
 
 def test_the_document_as_text_is_its_paragraphs_in_markup_with_a_blank_line_between():
@@ -44,3 +45,12 @@ def test_an_empty_list_item_is_left_out_as_any_empty_paragraph_is():
 
 def test_a_heading_in_a_list_has_the_mark_first():
     assert as_text([Paragraph("HEADING_2", [Span("One")], mark="1. ")]) == "1. ## One\n"
+
+
+def test_underlines_are_marked_only_when_asked_and_never_a_links():
+    found = paragraphs(described([[
+        ("plain ", {}), ("marked", {"underline": True}), (" and ", {}),
+        ("linked", {"underline": True, "link": {"url": "https://example.org/"}})]]))
+    assert as_text(found) == "plain marked and [linked](https://example.org/)\n"
+    assert as_text(found, underlines=True) == (
+        "plain <u>marked</u> and [linked](https://example.org/)\n")

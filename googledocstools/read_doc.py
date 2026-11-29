@@ -45,6 +45,9 @@ def _parser():
         "--highlights", action="store_true",
         help="mark highlighted text as {==text==}")
     parser.add_argument(
+        "--underlines", action="store_true",
+        help="mark underlined text that is not a link as <u>text</u>")
+    parser.add_argument(
         "--title", action="store_true", help="print the document's name first, as a line")
     parser.add_argument(
         "--footnotes", action="store_true",
@@ -72,7 +75,7 @@ def _run(args, env, send, out):
                    % (progress.step, said(error)))
     if args.title:
         out.write("%s\n\n" % name)
-    out.write(as_text(paragraphs(described), args.highlights))
+    out.write(as_text(paragraphs(described), args.highlights, args.underlines))
     if args.footnotes:
         lines = listed(described)
         out.write("\n<!-- footnotes -->\n%s\n" % "\n".join(lines) if lines

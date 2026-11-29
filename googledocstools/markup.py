@@ -4,7 +4,8 @@ import itertools
 import re
 from collections import namedtuple
 
-Span = namedtuple("Span", "text bold italic link highlight", defaults=(False, False, None, False))
+Span = namedtuple("Span", "text bold italic link highlight underline",
+                  defaults=(False, False, None, False, False))
 
 
 class MarkupError(Exception):
@@ -127,14 +128,16 @@ def _edges(text):
     return text[:start], inside, text[start + len(inside):]
 
 
-def render(spans, highlights=False):
+def render(spans, highlights=False, underlines=False):
     """One paragraph's pieces written back in the markup parse() reads.
 
+    With highlights, {==…==} round highlighted text; with underlines, <u>…</u> round underlined text.
     Spaces at the edge of a marked or linked piece go outside its marks, where parse() wants
     them.
     """
     written = []
-    for link, pieces in itertools.groupby(spans, key=lambda span: span.link):
+    for (link, underlined), pieces in itertools.groupby(
+            spans, key=lambda span: (span.link, underlines and span.underline)):
         text = ""
         for span in pieces:
             marks = ("**" if span.bold else "") + ("*" if span.italic else "")
@@ -142,6 +145,9 @@ def render(spans, highlights=False):
             if highlights and span.highlight and inside:
                 inside = "{==" + inside + "==}"
             text += before + (marks + inside + marks if inside else "") + after
+        if underlined:
+            before, inside, after = _edges(text)
+            text = before + ("<u>" + inside + "</u>" if inside else "") + after
         if link is not None:
             before, inside, after = _edges(text)
             text = before + "[%s](%s)" % (inside, link) + after

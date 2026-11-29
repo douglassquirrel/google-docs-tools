@@ -151,7 +151,8 @@ def _spans(elements):
         if text:
             marked = bool(style.get("backgroundColor", {}).get("color") and "link" not in style)
             spans.append(Span(text, bool(style.get("bold")), bool(style.get("italic")),
-                              style.get("link", {}).get("url"), marked))
+                              style.get("link", {}).get("url"), marked,
+                              bool(style.get("underline") and "link" not in style)))
     return spans
 
 

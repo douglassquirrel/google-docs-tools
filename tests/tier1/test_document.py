@@ -185,7 +185,7 @@ def test_each_piece_keeps_its_bold_italic_and_link():
                       (" end", {"underline": True})]])
     assert document.paragraphs(doc)[0].spans == [
         Span("Plain "), Span("bold", bold=True), Span(" it ", italic=True),
-        Span("both", bold=True, italic=True, link=url), Span(" end")]
+        Span("both", bold=True, italic=True, link=url), Span(" end", underline=True)]
 
 
 def test_a_paragraphs_kind_is_its_named_style():

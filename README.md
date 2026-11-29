@@ -30,6 +30,7 @@ Nothing is ever deleted or binned. The Google layer came from
 | `insert-footnote` | Put a footnote with the caller's text straight after given words, optionally taking out a bracketed note there, as a suggestion or outright. |
 | `check-doc-format` | Check a document against a house format (page, body text, block quotes, list items, title and headings) and, with `--fix`, set it right, formatting only. |
 | `set-paragraph` | Make one paragraph, named by its words, a block quote or body text again, in the house format's terms, as a suggestion or outright. Formatting only. |
+| `set-text` | Underline given words, or make them plain again, as suggestions or outright; only the underline is set, with no link. |
 | `google-sign-in` | Run once, by a person: sign in to Google in a browser and store the token the other tools use. |
 
 ## Requirements
@@ -156,7 +157,7 @@ or its whole address.
 
 ### `read-doc`: the document as text
 
-    read-doc DOC [--title] [--highlights] [--footnotes] [--timeout SECONDS]
+    read-doc DOC [--title] [--highlights] [--underlines] [--footnotes] [--timeout SECONDS]
 
 Prints the body as text: the title and headings with one `#` per level (the title counts as
 level 1), `**bold**`, `*italic*`, `[words](address)` for a link, list items with `- ` or their number
@@ -169,6 +170,7 @@ place. Empty paragraphs are left out. Every call to Google is a read.
 |---|---|
 | `--title` | Print the document's name first, as a line, then a blank line. |
 | `--highlights` | Mark highlighted text (a background colour that is not a link) as `{==text==}`. |
+| `--underlines` | Mark underlined text that is not a link as `<u>text</u>`. An underline still in a suggestion is not shown until it is accepted. |
 | `--footnotes` | After the body, list each footnote in the order of its mark: its number, up to six words before the mark, and its text in the same markup (paragraphs of one footnote joined with ` / `). |
 | `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
 
@@ -648,6 +650,50 @@ suggested change of format already.
 | `--dry-run` | Check everything and say what would be set; change nothing. |
 | `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
 
+### `set-text`: given words underlined, or plain again
+
+    set-text DOC LIST.json --as underline|plain [--direct] [--dry-run] [--timeout SECONDS]
+
+Underlines words given exactly, with no link behind them, or takes their underline off, as Google Docs
+suggestions for its editors to accept or reject, or outright with `--direct`. Only the underline is
+set: never the text, and nothing else of its look. The list is a JSON list, the shape of `edit-doc`'s
+without `replace`:
+
+```json
+[
+  {"id": "U1", "find": "a common pair", "in": "The first paragraph"},
+  {"id": "U2", "find": "a common pair", "occurrence": 2},
+  {"find": "long quotation"}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `find` | The words, exact text within one paragraph; they may cross bold and italic pieces, not a footnote mark, chip or picture. Needed. |
+| `in` | Some words of their paragraph, which must be in exactly one paragraph. |
+| `occurrence` | Which match, from 1: in that paragraph with `in`, else in the document. Needed when there is more than one. |
+| `id`, `why` | A name for messages (else `phrase 1`), and a note for people. `where` may be given, as `body`. |
+
+Every phrase is found before anything is changed. If any cannot be set, all the faults are named and
+nothing is changed (exit 5): not there; there more than once; touching a pending suggestion, a
+suggested underline included, or a link (which Google underlines itself); its paragraph's end in a
+suggestion; overlapping another; `in` in no paragraph or several. The rest is one change, made only if
+the document is as it was when read; afterwards the command reads it again, as it would be with the
+suggestions accepted, and checks each phrase's underline and its paragraph's text and footnote marks.
+Words that are so already are left, and it says so.
+
+    $ set-text DOC phrases.json --as underline
+    U1 | …first paragraph, with [a common pair]. | suggested
+    phrase 2 | It was a [long quotation], invented here. | suggested
+    2 phrases suggested as underlined; each is so once accepted.
+
+| Flag | Meaning |
+|---|---|
+| `--as underline` or `--as plain` | Underline them, or take it off. Needed. |
+| `--direct` | Set them outright, not as suggestions. |
+| `--dry-run` | Check every phrase and say where it is; change nothing. |
+| `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
+
 ### `google-sign-in`: the one-time sign-in
 
     google-sign-in --account EMAIL --env-file FILE [--port N] [--timeout SECONDS] [--dry-run]
@@ -739,7 +785,7 @@ words not straight after them.
 | 6 | `watch-doc --wait`: nothing new in `--for` seconds. |
 | 130, 143 | `watch-doc --wait`: stopped while it waited (Ctrl-C, or told to stop); the snapshot of its last look is kept. |
 | 1 | `check-typography`: something to fix. `check-doc-format`: something does not match the format (after the fix, with `--fix`). |
-| 2, for `edit-doc`, `check-doc-format` and `set-paragraph` | Also: an edits or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
+| 2, for `edit-doc`, `set-text`, `check-doc-format` and `set-paragraph` | Also: an edits file, list or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
 | 2, for `insert-paragraphs` | Also: a content file that cannot be read, is not UTF-8, or has faults (each named with its line), or holds the words of `--after` or `--before`; neither of those given, or words empty or with a line break. Nothing is contacted. |
 | 2, for `insert-footnote` | Also: `--after`, `--text` or `--remove` empty or with a line break; a mark in `--text` left open, or a character Google would drop. Nothing is contacted. |
 | 2, for `set-paragraph` | Also: `--words` empty or with a line break; a format file with no part of that name, a part that sets nothing, or a `body` part that leaves out what its `block_quote` part sets. Nothing is contacted. |
@@ -747,10 +793,11 @@ words not straight after them.
 | 2, for the picture commands | Also: a picture file that is not a PNG, JPEG or GIF, is empty, over 50 MB or over 25 megapixels; no upload folder; `--list` with other flags. Nothing is contacted. |
 | 3 | Cannot sign in to Google: a secret is not set or empty, or Google refused the stored token (run `google-sign-in` again). |
 | 4 | Google could not be reached, or answered with an error; the message names the step and Google's own words. For the picture commands, also a picture Google could not fetch, a document changed by someone while the command ran (run it again), or a sharing that could not be taken back (`STILL SHARED`, see above). When Google stopped answering partway, the message says what may or may not have happened. |
-| 4, for `edit-doc`, `insert-paragraphs`, `check-doc-format` and `set-paragraph` | Also the document changed while the command read it (nothing was changed; run it again), or Google went out of reach while the change was being made (the message says it may or may not have been made, and how to look). |
+| 4, for `edit-doc`, `insert-paragraphs`, `check-doc-format`, `set-paragraph` and `set-text` | Also the document changed while the command read it (nothing was changed; run it again), or Google went out of reach while the change was being made (the message says it may or may not have been made, and how to look). |
 | 4, for `insert-footnote` | Also the document changed while it read it (nothing was changed); or the mark was made but its text could not be put in, or Google did not say which footnote it made: the message says the document holds an empty footnote mark (or may, if Google went out of reach), after which words, and what to do. |
 | 5, for `insert-footnote` | Also `--after`'s words not in the document exactly once or touching a pending suggestion, or `--remove`'s words not straight after them (nothing was changed); or the footnote not in the document as asked afterwards. |
 | 5, for `set-paragraph` | Also the words not in the document exactly once or touching a pending suggestion, or a paragraph that cannot be set (nothing was changed); or the paragraph without the format, or not as it was, afterwards. |
+| 5, for `set-text` | Also a phrase that cannot be set (each is named, and nothing was changed), or one not so in the document afterwards (marked). |
 | 5, for `check-doc-format --fix` | Also a block quote's opening words that do not start exactly one paragraph (nothing was changed). |
 | 5, for `edit-doc` | Also an edit that cannot be made (each is named, and nothing was changed), or an edit not in the document afterwards. |
 | 5, for `insert-paragraphs` | Also the words of `--after` or `--before` not in the document exactly once, in a table or in a pending suggestion (nothing was changed), or a new paragraph not in the document afterwards (each is marked). |
@@ -772,7 +819,7 @@ No test reaches Google or the network: a stand-in (`tests/conftest.py`) answers 
 and records every call, so the tests assert exactly which calls were made and that the read-only
 commands wrote nothing; the sign-in's listener is stood in for too, and the real transport is tried
 only against a server on this machine. Every document, account, id and token in the tests is
-invented. 1168 tests, in about 15 seconds; coverage of `googledocstools/` 99% (the five statements
+invented. 1249 tests, in about 16 seconds; coverage of `googledocstools/` 99% (the five statements
 not run build the picture-and-caption requests that no command here makes yet). The stand-in also
 holds pending suggestions and answers Google's suggestions view modes, as Google's reference
 describes them. `tests/tier1/` are pure functions,
@@ -858,6 +905,8 @@ are still to come.
   suggestion is checked and fixed on its look before its suggested change.
 - `check-doc-format` tells a block quote only by its opening words in the format file, never by its
   look. `set-paragraph` sets body text and block quotes only: not headings, list items or footnotes.
+- `set-text` sets the underline only, not the colour of a link, and only in the body, not in footnotes,
+  headers or footers.
 - `check-typography` and `edit-doc` read the document with pending suggestions inline: a
   straight quote in a suggested deletion is still listed, and `edit-doc` refuses to touch text in
   a pending suggestion.
@@ -929,6 +978,9 @@ are still to come.
   look for body paragraphs that start a page, which `check-doc-format` now finds and takes off.
 - 29 November 2026: `check-doc-format` takes `page_break_before` for `body`, `list` and `block_quote`,
   and checks empty paragraphs for it too. A format file without it works as before.
+- 29 November 2026: new command, `set-text`, which underlines given words or makes them plain again,
+  and `read-doc --underlines`, which marks underlined text that is not a link. `read-doc` without the
+  flag is as before.
 
 ## Contributing
 

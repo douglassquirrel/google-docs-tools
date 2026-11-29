@@ -207,3 +207,16 @@ def test_spaces_at_the_edge_of_a_highlighted_piece_stay_outside_and_the_mark_is_
     assert markup.render([Span("x", bold=True, italic=True, highlight=True)],
                          highlights=True) == "***{==x==}***"
     assert markup.render([Span(" ", highlight=True)], highlights=True) == " "
+
+
+# beyond-ai's Request 20: underlines shown.
+def test_an_underline_is_written_only_when_asked_and_outside_the_other_marks():
+    spans = [Span("a "), Span("plain ", underline=True), Span("bold", bold=True, underline=True),
+             Span(" phrase ", underline=True), Span("on")]
+    assert markup.render(spans) == "a plain **bold** phrase on"
+    assert markup.render(spans, underlines=True) == "a <u>plain **bold** phrase</u> on"
+
+
+def test_an_underlined_space_is_not_marked_and_a_highlight_goes_inside():
+    assert markup.render([Span("a"), Span(" ", underline=True), Span("b")], underlines=True) == "a b"
+    assert markup.render([Span("a", highlight=True, underline=True)], True, True) == "<u>{==a==}</u>"
