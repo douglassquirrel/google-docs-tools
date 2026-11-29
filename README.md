@@ -806,7 +806,12 @@ a second change into the same suggestion. The same day `read-doc --footnotes` li
 after its mark, and found it as written (Google numbered it 2, after the first); its dry runs and
 refusals (words there seven times, words not there) changed nothing. Then `check-doc-format` with only a
 `footnote` part reported both footnotes' font and size, and `--fix` set them (Times New Roman 10),
-keeping the italic title and the link; the check after found everything matching. As of 1 November 2026, `read-doc` and `comment-doc --list` have been run on a
+keeping the italic title and the link; the check after found everything matching. On 29 November 2026, before `set-paragraph` was written, one paragraph's
+indents were suggested on a scratch document: Google takes them as a suggestion on text already there. Then
+`set-paragraph` suggested a block quote on a paragraph with a footnote mark at its end, and made another one outright,
+which `check-doc-format` passed, and body text again; its refusals and dry run changed nothing, and `read-doc
+--footnotes` gave the same text before and after. A font or size suggested on text already there is still to come.
+As of 1 November 2026, `read-doc` and `comment-doc --list` have been run on a
 real document, and `watch-doc` twice on a public sample document with nothing changed between (sign
 in, reading, comments, the snapshot). On 2 November 2026 the picture commands ran on scratch
 documents: `insert-picture` from a file, with a caption, a link and a width; `replace-picture --list`;
