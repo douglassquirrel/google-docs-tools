@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from tests.conftest import FOOTNOTE, Para
-from tests.tier1.test_doc_format import H2, H3, LISTED, PAGE, dim
+from tests.tier1.test_doc_format import H2, H3, LISTED, PAGE, QUOTE, QUOTED, SET_OFF, dim
 from tests.tier2.conftest import DOC_ID
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
@@ -371,3 +371,61 @@ def test_fix_sets_a_left_indent_but_leaves_a_tabbed_paragraphs_first_line_and_it
             if character == "\n"] == [{"indentFirstLine": dim(0)},
                                       {"indentStart": {"magnitude": 0, "unit": "PT"}}]
     assert fake.paragraphs(DOC_ID)[0] == [("\tTyped new, with a tab.", {})]
+
+
+# beyond-ai's Request 17: block quotes.
+def quoting(doc_format, paragraphs):
+    doc_format.file.write_text(json.dumps(QUOTED), encoding="utf-8")
+    doc_format.document(paragraphs)
+
+
+def test_fix_sets_a_listed_block_quote_and_leaves_one_already_set(doc_format, fake):
+    quoting(doc_format, ["Body text.", QUOTE])
+    result = doc_format("--fix")
+    assert result.code == 0, result.out + result.err
+    assert result.out.splitlines()[-4:] == [
+        "Set:",
+        ('  after "Body text.": It was a long quotation, invented here.: first-line indent 0 in, '
+         "left indent 0.5 in, right indent 0.5 in"),
+        "After the fix:", "Format: everything matches."]
+    before = fake.files[DOC_ID]["characters"]
+    assert doc_format("--fix").code == 0
+    assert fake.files[DOC_ID]["characters"] == before
+    assert fake.writes() == [CHANGE]
+
+
+def test_fix_makes_body_text_again_of_a_block_quote_no_longer_listed(doc_format, fake):
+    quoting(doc_format, ["Body text.", Para(QUOTE, SET_OFF)])
+    doc_format.file.write_text(json.dumps(dict(QUOTED, block_quote=dict(
+        QUOTED["block_quote"], paragraphs=[]))), encoding="utf-8")
+    result = doc_format("--fix")
+    assert result.code == 0, result.out + result.err
+    assert texts(fake) == ["Body text.", QUOTE]
+    (style,) = [end["paragraph"] for character, end in fake.files[DOC_ID]["characters"]
+                if character == "\n" and "paragraph" in end]
+    assert style == {"indentFirstLine": dim(36), "indentStart": dim(0), "indentEnd": dim(0)}
+
+
+@pytest.mark.parametrize("paragraphs,fault", [
+    (["Body text, " + QUOTE], 'no paragraph starts "It was a long"'),
+    ([QUOTE, "It was a long time."], '2 paragraphs start "It was a long"; give more of its words'),
+])
+def test_fix_changes_nothing_when_opening_words_do_not_start_one_paragraph(
+        doc_format, fake, paragraphs, fault):
+    quoting(doc_format, paragraphs + [Para("Pasted text.", {"lineSpacing": 100})])
+    for flags in (["--fix"], ["--fix", "--dry-run"]):
+        result = doc_format(*flags)
+        assert result.code == 5
+        assert "block quote: " + fault in result.out
+        assert result.err == (
+            "check-doc-format: nothing was changed: a block quote that cannot be told from body "
+            "text might be set as body text. Put the format file's opening words right (%s), and "
+            "run it again.\n" % fault)
+    assert fake.writes() == []
+
+
+def test_the_check_of_unsure_opening_words_is_exit_1(doc_format, fake):
+    quoting(doc_format, ["Body text."])
+    result = doc_format()
+    assert (result.code, result.err) == (1, "")
+    assert 'block quote: no paragraph starts "It was a long"' in result.out

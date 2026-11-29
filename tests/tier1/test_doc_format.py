@@ -516,3 +516,145 @@ def test_a_tab_is_reported_in_a_list_item_and_a_footnote_but_not_inside_a_line()
         ("footnote: starts with a tab: take it out, the first-line indent does that",
          "footnote 1"),
     ]
+
+
+def test_an_indent_set_to_nothing_is_read_as_0_as_google_leaves_its_number_out():
+    # Seen at Google on 29 November 2026: an indent of 0 is {"unit": "PT"}.
+    checked = check(document([Para("Set flush left.", {"indentFirstLine": {"unit": PT}})]), FORMAT)
+    assert [problem.group for problem in checked.problems] == [
+        "body text: first-line indent not 0.5 in"]
+
+
+# beyond-ai's Request 17: block quotes, told by their opening words, and the right indent.
+def test_the_right_indent_is_a_key_of_body_list_and_footnote_text():
+    assert parse_format(json.dumps({"body": {"right_indent_inches": 0},
+                                    "list": {"right_indent_inches": 0.5},
+                                    "footnote": {"right_indent_inches": 0}}))
+    with pytest.raises(FormatError) as refused:
+        parse_format(json.dumps({"body": {"right_indent_inches": "0"},
+                                 "title": {"right_indent_inches": 0}}))
+    assert refused.value.problems == [
+        'body: "right_indent_inches" must be a number of inches, 0 or more',
+        'title: unknown key "right_indent_inches"']
+
+
+def test_a_right_indent_not_as_the_format_says_is_reported_and_set():
+    checked = check(document([Para("Narrowed from the right.", {"indentEnd": dim(36)})]),
+                    {"body": {"right_indent_inches": 0}})
+    assert [problem.group for problem in checked.problems] == ["body text: right indent not 0 in"]
+    assert checked.fixes[0].said == ["right indent 0 in"]
+    assert checked.fixes[0].requests == [{"updateParagraphStyle": {
+        "range": {"startIndex": 1, "endIndex": 26}, "paragraphStyle": {"indentEnd": dim(0)},
+        "fields": "indentEnd"}}]
+
+
+QUOTED = dict(FORMAT, body=dict(FORMAT["body"], left_indent_inches=0, right_indent_inches=0),
+              block_quote={"font": "Times New Roman", "size": 12, "line_spacing": 2,
+                           "first_line_indent_inches": 0, "left_indent_inches": 0.5,
+                           "right_indent_inches": 0.5, "paragraphs": ["It was a long"]})
+SET_OFF = {"indentFirstLine": {"unit": PT}, "indentStart": dim(36), "indentEnd": dim(36)}
+QUOTE = "It was a long quotation, invented here."
+
+
+def test_the_example_block_quote_part_reads_as_it_stands():
+    assert parse_format(json.dumps(QUOTED)) == QUOTED
+
+
+@pytest.mark.parametrize("paragraphs", ["It was", [""], ["  "], ["a\nb"], [3], ["same", "same"],
+                                        ["same", " same "], {}])
+def test_the_block_quotes_opening_words_must_be_a_list_of_different_texts(paragraphs):
+    with pytest.raises(FormatError) as refused:
+        parse_format(json.dumps({"block_quote": {"paragraphs": paragraphs}}))
+    assert refused.value.problems == [
+        ('block_quote: "paragraphs" must be a list of the opening words of each block quote, all '
+         "different, with no line break")]
+
+
+def test_paragraphs_is_a_key_of_the_block_quote_part_only():
+    with pytest.raises(FormatError) as refused:
+        parse_format(json.dumps({"body": {"paragraphs": ["x"]}, "block_quote": {"bold": True}}))
+    assert refused.value.problems == ['body: unknown key "paragraphs"',
+                                      'block_quote: unknown key "bold"']
+
+
+def test_a_paragraph_starting_with_a_block_quotes_opening_words_is_checked_as_one():
+    found = document(["Body text.", Para(QUOTE, SET_OFF), "More body text."])
+    assert check(found, QUOTED).problems == []
+    # ...which as body text it would not pass
+    plain = check(found, dict(QUOTED, block_quote={}))
+    assert [problem.group for problem in plain.problems] == [
+        "body text: first-line indent not 0.5 in", "body text: left indent not 0 in",
+        "body text: right indent not 0 in"]
+
+
+def test_a_block_quote_not_indented_is_reported_and_set_and_nothing_else_is():
+    checked = check(document(["Body text.", QUOTE]), QUOTED)
+    assert [(problem.group, problem.beginning) for problem in checked.problems] == [
+        ("block quote: first-line indent not 0 in", QUOTE),
+        ("block quote: left indent not 0.5 in", QUOTE),
+        ("block quote: right indent not 0.5 in", QUOTE)]
+    assert [fix.requests for fix in checked.fixes] == [[{"updateParagraphStyle": {
+        "range": {"startIndex": 12, "endIndex": 52},
+        "paragraphStyle": {"indentFirstLine": dim(0), "indentStart": dim(36), "indentEnd": dim(36)},
+        "fields": "indentFirstLine,indentStart,indentEnd"}}]]
+
+
+def test_a_body_paragraph_with_a_stray_indent_is_not_taken_for_a_block_quote():
+    checked = check(document([Para("Indented by mistake.", SET_OFF), Para(QUOTE, SET_OFF)]), QUOTED)
+    assert {problem.beginning for problem in checked.problems} == {"Indented by mistake."}
+
+
+def test_spaces_before_the_opening_words_and_a_footnote_mark_do_not_hide_a_block_quote():
+    found = noted([Para([("  " + QUOTE, {}), mark("n-1")], SET_OFF)], {"n-1": [" A note."]})
+    assert check(found, QUOTED).problems == []
+
+
+def test_a_heading_or_list_item_starting_with_the_words_is_not_a_block_quote():
+    found = document([Para("It was a long list item", LISTED, {"listId": "list-1"}),
+                      Para("It was a long heading", H3), Para(QUOTE, SET_OFF)])
+    assert check(found, QUOTED).problems == []
+
+
+def test_opening_words_that_start_no_paragraph_are_reported_and_said():
+    checked = check(document(["Body text."]), QUOTED)
+    assert [problem.group for problem in checked.problems] == [
+        'block quote: no paragraph starts "It was a long"']
+    assert report(checked) == ('block quote: no paragraph starts "It was a long"\n'
+                               "Format: 1 problem in 0 paragraphs.\n")
+    assert checked.unsure == ['no paragraph starts "It was a long"']
+
+
+def test_paragraphs_sharing_opening_words_are_reported_and_checked_as_nothing():
+    checked = check(document([QUOTE, Para("It was a long time.", SET_OFF), "Body text."]), QUOTED)
+    assert [problem.group for problem in checked.problems] == [
+        'block quote: 2 paragraphs start "It was a long"; give more of its words']
+    assert checked.fixes == []
+    assert checked.unsure == ['2 paragraphs start "It was a long"; give more of its words']
+
+
+def test_block_quotes_before_start_at_are_found_and_left_out_with_the_front_matter():
+    found = document([QUOTE, Para("Chapter 1: A start", H2), "Body text."])
+    checked = check(found, dict(QUOTED, start_at="heading_2"))
+    assert (checked.problems, checked.unsure) == ([], [])
+
+
+def test_a_block_quote_is_never_a_heading_in_disguise_but_its_tab_is_reported():
+    found = document([Para([("\tIt was a long line, all bold.", {"bold": True})], SET_OFF)])
+    assert [problem.group for problem in check(found, QUOTED).problems] == [
+        "block quote: starts with a tab: take it out, the first-line indent does that"]
+
+
+def test_unsure_words_and_a_page_problem_are_counted_with_the_page():
+    checked = check(document(["Body text."], dict(PAGE, marginTop=dim(10))), QUOTED)
+    assert report(checked).splitlines()[-1] == "Format: 2 problems in 0 paragraphs and the page."
+
+
+def test_a_format_with_no_block_quotes_listed_has_none():
+    for part in ({}, {"paragraphs": []}):
+        assert parse_format(json.dumps({"block_quote": part}))
+        assert check(document([QUOTE]), {"block_quote": dict(part, size=30)}).problems == []
+
+
+def test_opening_words_match_whatever_their_unicode_form():
+    wanted = dict(QUOTED, block_quote=dict(QUOTED["block_quote"], paragraphs=["Café owners"]))
+    assert check(document([Para("Café owners said so.", SET_OFF)]), wanted).problems == []

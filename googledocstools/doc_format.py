@@ -11,6 +11,7 @@ Normal text, with the size Google sets on the footnote's own text (seen 27 Novem
 """
 import json
 import re
+import unicodedata
 from collections import namedtuple
 
 from googledocstools.document import _paragraphs_in
@@ -20,20 +21,25 @@ Problem = namedtuple("Problem", "group place beginning paragraph")  # paragraph:
 Fix = namedtuple("Fix", "place beginning said requests")
 # left_out: how many paragraphs before start_at were left out (None with no start_at, or when the
 # document has no paragraph of that kind)
-Checked = namedtuple("Checked", "problems fixes left_out start_at", defaults=(None, None))
+# unsure: what is wrong with the format's opening words of block quotes, when they do not each start
+# one paragraph
+Checked = namedtuple("Checked", "problems fixes left_out start_at unsure",
+                     defaults=(None, None, ()))
 
 HEADINGS = ("title",) + tuple("heading_%d" % level for level in range(1, 7))
-TEXT_KEYS = ("font", "size", "line_spacing", "first_line_indent_inches", "left_indent_inches")
+TEXT_KEYS = ("font", "size", "line_spacing", "first_line_indent_inches", "left_indent_inches",
+             "right_indent_inches")
+INDENTS = ("first_line_indent_inches", "left_indent_inches", "right_indent_inches")
 HEADING_KEYS = ("font", "size", "bold", "colour", "alignment", "page_break_before",
                 "keep_with_next", "pattern")
 PARTS = dict({"page": ("size", "margins_inches"), "body": TEXT_KEYS, "list": TEXT_KEYS,
-              "footnote": TEXT_KEYS},
+              "footnote": TEXT_KEYS, "block_quote": TEXT_KEYS + ("paragraphs",)},
              **{name: HEADING_KEYS for name in HEADINGS})
 ALIGNMENTS = {"left": "START", "centre": "CENTER", "right": "END", "justified": "JUSTIFIED"}
 PAGES = {"letter": (612.0, 792.0), "a4": (595.276, 841.89)}  # points
 MARGINS = ("marginTop", "marginBottom", "marginLeft", "marginRight")
 SHOWN_PART = dict({"body": "body text", "list": "list items", "title": "title",
-                   "footnote": "footnote"},
+                   "footnote": "footnote", "block_quote": "block quote"},
                   **{"heading_%d" % level: "heading %d" % level for level in range(1, 7)})
 LOOKS_LIKE_A_HEADING_WORDS = 15
 # A tab typed at a paragraph's start carries its first line on past the first-line indent, to the
@@ -70,9 +76,16 @@ def _fault(part, key, value):
             '"font" must be the name of a font')
     if key in ("size", "line_spacing"):
         return None if _number(value, above=0) else '"%s" must be a number above 0' % key
-    if key in ("first_line_indent_inches", "left_indent_inches"):
+    if key in INDENTS:
         return None if _number(value, least=0) else (
             '"%s" must be a number of inches, 0 or more' % key)
+    if key == "paragraphs":
+        known = [_plain(words) for words in value if isinstance(words, str)] if isinstance(
+            value, list) else []
+        fine = isinstance(value, list) and len(known) == len(value) and len(set(known)) == len(
+            known) and all(words and "\n" not in words and "\r" not in words for words in known)
+        return None if fine else ('"paragraphs" must be a list of the opening words of each block '
+                                  "quote, all different, with no line break")
     if key in ("bold", "page_break_before", "keep_with_next"):
         return None if isinstance(value, bool) else '"%s" must be true or false' % key
     if key == "colour":
@@ -134,6 +147,12 @@ def _size(style):
     return style.get("fontSize", {}).get("magnitude")
 
 
+def _indent(name):
+    """Read an indent of that name from a style, in points; None when the style says nothing."""
+    # Google leaves out the number of an indent of 0: {"unit": "PT"} (seen 29 November 2026).
+    return lambda style: style[name].get("magnitude", 0) if name in style else None
+
+
 def _colour(style):
     if "foregroundColor" not in style:
         return None
@@ -172,15 +191,19 @@ PARAGRAPH_SETTINGS = (
      lambda v: round(v * 100, 2), lambda v: "line spacing %s" % _figure(v),
      lambda have, want: abs(have - want * 100) < 0.5),
     ("first_line_indent_inches", "indentFirstLine",
-     lambda style: style.get("indentFirstLine", {}).get("magnitude"), 0,
+     _indent("indentFirstLine"), 0,
      lambda v: {"magnitude": v * 72, "unit": "PT"},
      lambda v: "first-line indent %s in" % _figure(v),
      lambda have, want: abs(have - want * 72) < 0.5),
     # Measured from the margin, as the first-line indent is (seen 27 November 2026).
     ("left_indent_inches", "indentStart",
-     lambda style: style.get("indentStart", {}).get("magnitude"), 0,
+     _indent("indentStart"), 0,
      lambda v: {"magnitude": v * 72, "unit": "PT"},
      lambda v: "left indent %s in" % _figure(v),
+     lambda have, want: abs(have - want * 72) < 0.5),
+    ("right_indent_inches", "indentEnd", _indent("indentEnd"), 0,
+     lambda v: {"magnitude": v * 72, "unit": "PT"},
+     lambda v: "right indent %s in" % _figure(v),
      lambda have, want: abs(have - want * 72) < 0.5),
     ("alignment", "alignment", lambda style: style.get("alignment"), "START",
      lambda v: ALIGNMENTS[v], lambda v: "alignment %s" % v,
@@ -193,7 +216,7 @@ PARAGRAPH_SETTINGS = (
 )
 
 
-SETTING_NAMES = ("first-line indent", "left indent", "line spacing", "page break before", "keep with next",
+SETTING_NAMES = ("first-line indent", "left indent", "right indent", "line spacing", "page break before", "keep with next",
                  "font", "size", "bold", "colour", "alignment")
 
 
@@ -295,7 +318,7 @@ def _paragraph(styles, structural, part, wanted, place, first_words, body_size, 
             problem(_not(saying(wanted[key])))
             said.append(saying(wanted[key]))
             text_style[field] = sent(wanted[key])
-    tabbed = part in ("body", "list", "footnote") and text.lstrip(" ").startswith("\t")
+    tabbed = part in ("body", "list", "footnote", "block_quote") and text.lstrip(" ").startswith("\t")
     for key, field, read, default, sent, saying, matches in PARAGRAPH_SETTINGS:
         if key in wanted and not matches(styles.value(
                 kind, "paragraphStyle", paragraph.get("paragraphStyle", {}), read, default),
@@ -343,6 +366,29 @@ def _paragraph(styles, structural, part, wanted, place, first_words, body_size, 
     return problems, [Fix(place, first_words, said, requests)] if requests else []
 
 
+def _plain(text):
+    """Text as opening words are compared: no spaces or tabs around it, in one Unicode form."""
+    return unicodedata.normalize("NFC", text.strip())
+
+
+def _block_quotes(paragraphs, openings):
+    """The block quotes among the document's paragraphs, told by their opening words: the numbers
+    of those that are, the numbers of those that share words with another and so may or may not
+    be, and what is wrong with any words that do not start exactly one paragraph."""
+    sure, unsure, faults = set(), set(), []
+    for words in openings:
+        found = [number for number, structural in enumerate(paragraphs)
+                 if _part(structural["paragraph"]) == "body"
+                 and _plain(_text(structural)).startswith(_plain(words))]
+        if len(found) == 1:
+            sure.update(found)
+            continue
+        unsure.update(found)
+        faults.append('%d paragraphs start "%s"; give more of its words' % (len(found), words)
+                      if found else 'no paragraph starts "%s"' % words)
+    return sure, unsure, faults
+
+
 def check(described, fmt):
     """Every way the document differs from the format, in order (the page first), and the fixes
     for those that can be fixed."""
@@ -353,6 +399,9 @@ def check(described, fmt):
     heading, before = None, None
     start_at = fmt.get("start_at")
     all_paragraphs = list(_paragraphs_in(described["body"]["content"]))
+    quotes, unclear, unsure = _block_quotes(all_paragraphs,
+                                            fmt.get("block_quote", {}).get("paragraphs", []))
+    problems += [Problem("block quote: " + fault, None, "", None) for fault in unsure]
     first = next((number for number, structural in enumerate(all_paragraphs)
                   if _part(structural["paragraph"]) == start_at and _text(structural).strip()),
                  None) if start_at else None
@@ -360,14 +409,14 @@ def check(described, fmt):
     for number, structural in enumerate(all_paragraphs):
         paragraph = structural["paragraph"]
         text = _text(structural)
-        part = _part(paragraph)
+        part = "block_quote" if number in quotes else _part(paragraph)
         if first is None or number >= first:
             marks += [element["footnoteReference"] for element in paragraph["elements"]
                       if "footnoteReference" in element]
         place = ('under "%s"' % heading if heading else
                  'after "%s"' % beginning(before) if before else "at the start")
-        if (first is not None and number < first) or not text.strip():
-            pass  # the front matter, or a paragraph with nothing in it to format
+        if (first is not None and number < first) or not text.strip() or number in unclear:
+            pass  # the front matter, nothing to format, or perhaps a block quote, perhaps not
         elif part in HEADINGS and part not in fmt and names_headings:
             problems.append(Problem("%s: a level the format does not name" % SHOWN_PART[part],
                                     place, beginning(text), structural["startIndex"]))
@@ -392,7 +441,7 @@ def check(described, fmt):
                                           beginning(text), body_size, note_id)
                 problems += found
                 fixes += fixed
-    return Checked(problems, fixes, first, start_at)
+    return Checked(problems, fixes, first, start_at, unsure)
 
 
 def _text(structural):
@@ -429,7 +478,7 @@ def report(checked, verbose=False, shown=3):
         lines.append("Format: everything matches.")
     else:
         paragraphs = {found.paragraph for found in checked.problems if found.paragraph is not None}
-        page = any(found.paragraph is None for found in checked.problems)
+        page = any(found.group.startswith("page: ") for found in checked.problems)
         lines.append("Format: %s in %s%s." % (
             _counted(len(checked.problems), "problem"), _counted(len(paragraphs), "paragraph"),
             " and the page" if page else ""))

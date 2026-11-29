@@ -9,6 +9,7 @@ from googledocstools.cli import (
     EXISTS,
     GOOGLE,
     OK,
+    UNEXPECTED,
     USAGE,
     Progress,
     Stop,
@@ -30,13 +31,15 @@ def _parser():
         prog=COMMAND,
         description="Check a Google Doc against a house format: the page, body text, list items, "
         "footnotes, the title and each heading level, as the format file says. Reports each paragraph that "
-        "does not match, grouped by what is wrong, headings at a level the format does not "
+        "does not match, grouped by what is wrong; a paragraph that starts with opening words the "
+        "format file lists is a block quote, and words that start no paragraph, or several, are "
+        "reported. Reports also headings at a level the format does not "
         "name or not matching their pattern, normal text that looks like a heading, and "
         "paragraphs that start with a tab (whose first-line indent --fix leaves). The "
         "check only reads. With --fix, it sets the fonts, sizes, spacing, indents, alignment, "
         "page breaks, colours and page that do not match, in one change, then checks again; it "
         "never changes a character of text, never a heading's level, and never bold or italic "
-        "in body text or list items.",
+        "in body text, list items or block quotes.",
         epilog="The Google secrets are read from the environment: run the command through "
         "lobster-tools' secrets with the set that holds them (secrets run google -- COMMAND …), "
         "or source a secrets file in the same command."
@@ -44,7 +47,8 @@ def _parser():
         "matches (after the fix, with --fix); 1 something does not match; 2 bad arguments or "
         "format file; 3 cannot sign in to Google; 4 Google could not be reached or answered "
         "with an error, or the document changed while this ran; 5 there is no such document, "
-        "or it is not a Google Doc.",
+        "or it is not a Google Doc, or, with --fix, the opening words of a block quote do not "
+        "start exactly one paragraph (nothing is changed).",
     )
     parser.add_argument(
         "document", metavar="DOC", type=document_id,
@@ -117,6 +121,10 @@ def _run(args, env, send, out):
         described = session.document(args.document)
         checked = check(described, wanted)
         out.write(report(checked, args.verbose))
+        if args.fix and checked.unsure:
+            raise Stop(UNEXPECTED, "nothing was changed: a block quote that cannot be told from "
+                       "body text might be set as body text. Put the format file's opening words "
+                       "right (%s), and run it again." % "; ".join(checked.unsure))
         if not args.fix or not checked.problems:
             return DIFFERS if checked.problems else OK
         if not checked.fixes:
