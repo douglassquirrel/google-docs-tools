@@ -41,6 +41,7 @@ class FakeGoogle:
         self.unreachable_after = None  # refuse every call after this many
         self.refused = 0  # how many calls were refused that way
         self.answers = {}  # (method, path) -> (status, dict) given instead of the real answer
+        self.instead = {}  # (method, path) -> asked with the call: it may raise, or answer
         self.exchange_reply = {
             "access_token": ACCESS_TOKEN,
             "refresh_token": NEW_REFRESH_TOKEN,
@@ -158,6 +159,9 @@ class FakeGoogle:
             raise AssertionError("not https: %s" % url)
         if parts.netloc in self.unreachable:
             raise google.Unreachable("no route to %s" % parts.netloc)
+        instead = self.instead.get((method, call["path"]))
+        if instead is not None:
+            return instead(call)
         forced = self.answers.get((method, call["path"]))
         if forced is not None:
             return forced[0], json.dumps(forced[1]).encode("utf-8")

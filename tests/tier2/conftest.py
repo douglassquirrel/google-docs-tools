@@ -518,3 +518,48 @@ def set_text(fake, env, tmp_path, capsys):
                   "Another, with a common pair too."], {"n-1": "A note."})
     run.list([{"id": "U1", "find": "a common pair", "occurrence": 1}, {"find": "long quotation"}])
     return run
+
+
+@pytest.fixture
+def raw_answer():
+    """A server on this machine that answers its one caller with exactly the bytes given, then
+    hangs up: called with the bytes, it gives the address to ask."""
+    import socket
+    import threading
+
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listener.settimeout(5)
+    threads = []
+
+    def answer(data):
+        def serve():
+            caller, _ = listener.accept()
+            with caller:
+                caller.settimeout(5)
+                asked = b""
+                while b"\r\n\r\n" not in asked:
+                    asked += caller.recv(65536)
+                head, body = asked.split(b"\r\n\r\n", 1)
+                length = [int(line.split(b":")[1]) for line in head.split(b"\r\n")
+                          if line.lower().startswith(b"content-length:")]
+                while length and len(body) < length[0]:
+                    body += caller.recv(65536)
+                caller.sendall(data)
+
+        threads.append(threading.Thread(target=serve, daemon=True))
+        threads[-1].start()
+        return "http://127.0.0.1:%d/x" % listener.getsockname()[1]
+
+    yield answer
+    for thread in threads:
+        thread.join(5)
+    listener.close()
+
+
+@pytest.fixture
+def cut_short(raw_answer):
+    """The same, for an answer that promises 100 bytes and hangs up after 2."""
+    return lambda status=200: raw_answer(
+        b"HTTP/1.1 %d Said\r\nContent-Length: 100\r\n\r\n{}" % status)

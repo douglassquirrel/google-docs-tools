@@ -331,3 +331,91 @@ def test_the_settings_file_in_the_home_folder_is_read(insert, fake, env, tmp_pat
                                env=env, send=fake)
     capsys.readouterr()
     assert code == 0 and fake.files["upload-1"]["parents"] == [UPLOADS]
+
+
+# --- however the change ends, the sharing is taken back --------------------------------------
+
+CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
+SHARE = ("POST", "/drive/v3/files/upload-1/permissions")
+UNSHARE = ("DELETE", "/drive/v3/files/upload-1/permissions/permission-1")
+
+
+def _raises(error):
+    def instead(call):
+        raise error
+    return instead
+
+
+def _ends_by_itself(run):
+    """The run's result; a Ctrl-C it let through fails the test, and not the whole test run."""
+    try:
+        return run()
+    except KeyboardInterrupt:
+        pytest.fail("ended by the Ctrl-C, saying nothing")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("error", [KeyboardInterrupt(), RuntimeError("an invented fault"),
+                                   SystemExit(9)])
+def test_a_change_that_is_interrupted_or_breaks_is_unshared_and_still_ends_the_run(
+        insert, fake, error):
+    fake.instead[CHANGE] = _raises(error)
+    with pytest.raises(type(error)) as raised:
+        insert()
+    assert raised.value is error
+    assert fake.writes() == _from_file_writes()
+    assert fake.files["upload-1"]["permissions"] == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("error,told", [
+    (KeyboardInterrupt(), "The run was interrupted while the picture was going in"),
+    (RuntimeError("an invented fault"),
+     "a fault this command does not expect (RuntimeError('an invented fault'))")])
+def test_an_interrupted_change_whose_sharing_cannot_be_taken_back_is_loud(
+        insert, fake, error, told):
+    fake.instead[CHANGE] = _raises(error)
+    fake.unshare_refused = True
+    result = _ends_by_itself(insert)
+    assert result.code == 4 and result.out == ""
+    assert "STILL SHARED" in result.err and fake.link("upload-1") in result.err
+    assert "Restricted" in result.err and told in result.err
+    assert "may or may not be in the document: look at it (%s)" % fake.link(DOC_ID) in result.err
+    assert fake.files["upload-1"]["permissions"] != []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("error,told", [
+    (KeyboardInterrupt(), "taking the sharing back failed: it was interrupted."),
+    (RuntimeError("an invented fault"),
+     "taking the sharing back failed: RuntimeError('an invented fault').")])
+def test_taking_the_sharing_back_interrupted_or_broken_is_loud(insert, fake, error, told):
+    fake.instead[UNSHARE] = _raises(error)
+    result = _ends_by_itself(insert)
+    assert result.code == 4 and result.out == ""
+    assert "STILL SHARED" in result.err and fake.link("upload-1") in result.err
+    assert told in result.err and "The picture is in the document" in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_sharing_google_gives_no_id_for_cannot_be_taken_back_and_is_loud(insert, fake):
+    fake.answers[SHARE] = (200, {})
+    result = insert()
+    assert result.code == 4 and "STILL SHARED" in result.err
+    assert fake.link("upload-1") in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_to_the_change_cut_short_is_exit_4_and_the_copy_unshared(
+        insert, fake, cut_short):
+    from googledocstools import google
+
+    fake.instead[CHANGE] = lambda call: google.https_send(
+        call["method"], cut_short(), call["headers"], call["body"], 5)
+    result = insert()
+    assert result.code == 4 and result.out == ""
+    assert "could not be reached while putting the picture in: its answer was cut short" in (
+        result.err)
+    assert "may or may not be in the document" in result.err
+    assert "kept, not shared" in result.err
+    assert fake.files["upload-1"]["permissions"] == []

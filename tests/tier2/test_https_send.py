@@ -99,3 +99,21 @@ def test_an_answer_slower_than_the_timeout_is_unreachable():
                 "GET", "http://127.0.0.1:%d/x" % silent.getsockname()[1], {}, None, 0.2)
     finally:
         silent.close()
+
+
+# --- an answer cut short or garbled ----------------------------------------------------------
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("status", [200, 500])
+def test_an_answer_cut_short_is_unreachable_whatever_its_status(cut_short, status):
+    with pytest.raises(google.Unreachable) as raised:
+        google.https_send("GET", cut_short(status), {}, None, 5)
+    assert str(raised.value) == (
+        "its answer was cut short or garbled (IncompleteRead(2 bytes read, 98 more expected))")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_answer_that_is_not_http_is_unreachable(raw_answer):
+    with pytest.raises(google.Unreachable) as raised:
+        google.https_send("GET", raw_answer(b"what is this?\r\n\r\n"), {}, None, 5)
+    assert "cut short or garbled (BadStatusLine(" in str(raised.value)

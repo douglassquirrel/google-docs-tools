@@ -213,3 +213,14 @@ def test_the_settings_file_in_the_home_folder_is_read(replace, fake, env, tmp_pa
     capsys.readouterr()
     assert code == 0 and fake.files["upload-1"]["parents"] == [UPLOADS]
     assert fake.files["upload-1"]["name"].startswith("picture for %s, 20" % DOC_NAME)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_interrupted_change_is_unshared_and_still_ends_the_run(replace, fake):
+    def interrupted(call):
+        raise KeyboardInterrupt()
+
+    fake.instead[("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)] = interrupted
+    with pytest.raises(KeyboardInterrupt):
+        replace()
+    assert fake.files["upload-1"]["permissions"] == []
