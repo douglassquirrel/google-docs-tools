@@ -354,7 +354,6 @@ def _ends_by_itself(run):
         pytest.fail("ended by the Ctrl-C, saying nothing")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("error", [KeyboardInterrupt(), RuntimeError("an invented fault"),
                                    SystemExit(9)])
 def test_a_change_that_is_interrupted_or_breaks_is_unshared_and_still_ends_the_run(
@@ -367,7 +366,6 @@ def test_a_change_that_is_interrupted_or_breaks_is_unshared_and_still_ends_the_r
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("error,told", [
     (KeyboardInterrupt(), "The run was interrupted while the picture was going in"),
     (RuntimeError("an invented fault"),
@@ -384,7 +382,6 @@ def test_an_interrupted_change_whose_sharing_cannot_be_taken_back_is_loud(
     assert fake.files["upload-1"]["permissions"] != []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("error,told", [
     (KeyboardInterrupt(), "taking the sharing back failed: it was interrupted."),
     (RuntimeError("an invented fault"),
@@ -397,7 +394,6 @@ def test_taking_the_sharing_back_interrupted_or_broken_is_loud(insert, fake, err
     assert told in result.err and "The picture is in the document" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_google_gives_no_id_for_cannot_be_taken_back_and_is_loud(insert, fake):
     fake.answers[SHARE] = (200, {})
     result = insert()
@@ -405,7 +401,6 @@ def test_a_sharing_google_gives_no_id_for_cannot_be_taken_back_and_is_loud(inser
     assert fake.link("upload-1") in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_answer_to_the_change_cut_short_is_exit_4_and_the_copy_unshared(
         insert, fake, cut_short):
     from googledocstools import google

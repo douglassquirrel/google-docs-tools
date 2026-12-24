@@ -122,6 +122,26 @@ def _change(session, document, name, link, requests, revision):
                    "picture itself, and takes only a PNG, JPEG or GIF." % said(error))
 
 
+def _why(error):
+    """What stopped the sharing being taken back, for the message that says so."""
+    if isinstance(error, (google.Unreachable, google.Answered)):
+        return str(error)
+    return "it was interrupted" if isinstance(error, KeyboardInterrupt) else repr(error)
+
+
+def _became_of_the_change(failed, link):
+    """What is known of the change to the document, given what ended it (None: it was made)."""
+    if failed is None:
+        return "The picture is in the document."
+    if isinstance(failed, Stop):
+        return failed.message
+    if isinstance(failed, KeyboardInterrupt):
+        ended = "The run was interrupted while the picture was going in"
+    else:
+        ended = "Putting the picture in ended on a fault this command does not expect (%r)" % failed
+    return "%s, so the picture may or may not be in the document: look at it (%s)." % (ended, link)
+
+
 def put_in(session, found, document, name, link, requests_for, revision, copy_name):
     """Make the one change, with the picture from an address, or from its uploaded copy shared
     only for the change. The line saying what became of the copy ("" for an address); or stop."""
@@ -149,19 +169,22 @@ def put_in(session, found, document, name, link, requests_for, revision, copy_na
         raise Stop(GOOGLE, "Google answered with an error while sharing the uploaded copy: %s. "
                    "It was not shared, and the document was not changed. The copy is kept, not "
                    "shared: %s (%s)." % (said(error), kept, copy_link))
+    # From here the copy is shared, so everything is caught, Ctrl-C too: however the change ends,
+    # the sharing is taken back, or the run ends saying that it was not.
     failed = None
     try:
         _change(session, document, name, link, requests_for(DRIVE_PICTURE % copy), revision)
-    except Stop as stop:
-        failed = stop
+    except BaseException as error:  # noqa: BLE001 (Ctrl-C too)
+        failed = error
     try:
         session.unshare(copy, shared)
-    except (google.Unreachable, google.Answered) as error:
+    except BaseException as error:  # noqa: BLE001 (Ctrl-C too)
         raise Stop(GOOGLE, "STILL SHARED: the uploaded copy %s is still shared with anyone who "
                    "has the link (%s), because taking the sharing back failed: %s. %s %s" % (
-                       kept, copy_link, error, UNSHARE,
-                       failed.message if failed else "The picture is in the document."))
-    if failed is not None:
+                       kept, copy_link, _why(error), UNSHARE, _became_of_the_change(failed, link)))
+    if isinstance(failed, Stop):
         raise Stop(failed.code, "%s The uploaded copy is kept, not shared: %s (%s)." % (
             failed.message, kept, copy_link))
+    if failed is not None:
+        raise failed
     return "Uploaded copy: %s, kept and no longer shared: %s\n" % (kept, copy_link)

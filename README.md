@@ -337,10 +337,14 @@ changed the document since it was read.
 it can fetch, and will not fetch a Drive file that is not shared. So the file is uploaded into the
 folder, named `picture for <document>, <time> UTC, <file name>`; that one copy is shared "anyone
 with the link can view" for the one change to the document; and the sharing is taken back straight
-after, whether the change worked or not. The document keeps its own copy of the picture, so it stays
-after the sharing is gone. The uploaded copy stays in the folder, not shared, and the run prints its
-link. If the sharing cannot be taken back, the run fails with exit 4 and a message starting `STILL
-SHARED` that names the copy: open it in Drive, choose Share, and set General access to Restricted.
+after, however that change ends: made, refused, interrupted by Ctrl-C, or stopped by a fault. The
+document keeps its own copy of the picture, so it stays after the sharing is gone. The uploaded copy
+stays in the folder, not shared, and the run prints its link. If the sharing cannot be taken back, or
+taking it back is itself interrupted, the run fails with exit 4 and a message starting `STILL SHARED`
+that names the copy: open it in Drive, choose Share, and set General access to Restricted. Two
+things it cannot tell you of: Ctrl-C in the moment Google is being asked to share the copy, and the
+program being ended from outside (`kill`, or its Terminal window closed) while the copy is shared.
+After either, look at the copy's sharing in the folder yourself.
 
 ### `replace-picture`: a new picture in place of an old one
 
@@ -987,6 +991,12 @@ are still to come.
 - 29 November 2026: `edit-doc` makes edits that touch in the document's order. Before, an edit that only
   put words in at the very place where another's changed words began, listed before it, came out
   wrong ("abc Y def" for "abc new Y"), and the report said both were not in the document.
+- 24 December 2026: `insert-picture` and `replace-picture`, with a picture from a file, take the
+  copy's sharing back however the change to the document ends. Before, Ctrl-C during the change, or an
+  answer from Google cut short, ended the run with the copy still shared with anyone who has the
+  link, and nothing said so. If a run of yours ended that way, look at the copy in the upload folder.
+- 24 December 2026: every command takes an answer from Google that is cut short or garbled as Google
+  out of reach, with the usual message and exit 4; it ended in a traceback before.
 
 ## Contributing
 

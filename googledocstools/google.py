@@ -7,6 +7,7 @@ returns (status, body bytes) or raises Unreachable. The commands use `https_send
 put a stand-in in its place. Ids, names and text are data: they are percent-encoded into an
 address or JSON-encoded into a body, never pasted in as they are.
 """
+import http.client
 import json
 import secrets
 import urllib.error
@@ -57,12 +58,15 @@ def https_send(method, url, headers, body, timeout):
     request = urllib.request.Request(url, data=body, headers=headers, method=method)
     opener = urllib.request.build_opener(_NoRedirect)
     try:
-        with opener.open(request, timeout=timeout) as response:
-            return response.status, response.read()
-    except urllib.error.HTTPError as error:
-        return error.code, error.read()
+        try:
+            with opener.open(request, timeout=timeout) as response:
+                return response.status, response.read()
+        except urllib.error.HTTPError as error:
+            return error.code, error.read()  # reading it can fail as reading any answer can
     except (urllib.error.URLError, OSError) as error:
         raise Unreachable(str(getattr(error, "reason", error)))
+    except http.client.HTTPException as error:
+        raise Unreachable("its answer was cut short or garbled (%r)" % error)
 
 
 def _boundary():

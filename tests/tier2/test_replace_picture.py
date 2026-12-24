@@ -215,7 +215,6 @@ def test_the_settings_file_in_the_home_folder_is_read(replace, fake, env, tmp_pa
     assert fake.files["upload-1"]["name"].startswith("picture for %s, 20" % DOC_NAME)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_interrupted_change_is_unshared_and_still_ends_the_run(replace, fake):
     def interrupted(call):
         raise KeyboardInterrupt()
