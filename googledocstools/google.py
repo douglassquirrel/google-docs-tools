@@ -30,11 +30,13 @@ FOLDER_TYPE = "application/vnd.google-apps.folder"
 
 
 class Unreachable(Exception):
-    """Google could not be reached, or did not answer in time."""
+    """Google could not be reached, did not answer in time, or answered a write without saying
+    whether it was done: what was asked may or may not have been done."""
 
 
 class Answered(Exception):
-    """Google answered with an error. Carries its status and its own message."""
+    """Google answered with an error: a refusal, if it was asked to write. Carries its status and
+    its own message."""
 
     def __init__(self, status, message):
         super().__init__("%d: %s" % (status, message))
@@ -147,12 +149,15 @@ class Google:
             return None
         if status == 204 and method == "DELETE":
             return None
-        if status != 200:
-            raise Answered(status, _message(_json(status, answered)))
         answer = _json(status, answered)
-        if not isinstance(answer, dict):
-            raise Answered(status, "an answer that is not JSON")
-        return answer
+        if status == 200 and isinstance(answer, dict):
+            return answer
+        message = "an answer that is not JSON" if status == 200 else _message(answer)
+        refused = 400 <= status < 500 and status != 408  # 408: Google gave up waiting
+        if method != "GET" and not refused:
+            raise Unreachable("its answer, %d (%s), does not say whether it was done"
+                              % (status, message.rstrip(".")))
+        raise Answered(status, message)
 
     def describe(self, file_id):
         """A file's id, name, kind, whether it is in the bin and its link; None if Google has no
@@ -230,10 +235,25 @@ class Google:
             body={"type": "anyone", "role": "reader"})
         return answer.get("id")
 
+    def sharings(self, file_id):
+        """Everyone a file is shared with, reading every page: each sharing's id and its type, which
+        is "anyone" for anyone with the link."""
+        wanted, found = {"fields": "nextPageToken,permissions(id,type)"}, []
+        while True:
+            answer = self._call(
+                "GET", "%s/files/%s/permissions" % (DRIVE, quote(file_id, safe="")), wanted)
+            if "permissions" not in answer:
+                raise Answered(200, "an answer without the list of sharings")
+            found += answer["permissions"]
+            if not answer.get("nextPageToken"):
+                return found
+            wanted = dict(wanted, pageToken=answer["nextPageToken"])
+
     def unshare(self, file_id, permission_id):
-        """Take back one sharing of a file. Google answers 204, with nothing."""
+        """Take back one sharing of a file; one already gone is no error. Google answers 204, with
+        nothing."""
         self._call("DELETE", "%s/files/%s/permissions/%s" % (
-            DRIVE, quote(file_id, safe=""), quote(permission_id, safe="")))
+            DRIVE, quote(file_id, safe=""), quote(permission_id, safe="")), missing_is_none=True)
 
     def account(self):
         """The address of the Google account the access token belongs to."""

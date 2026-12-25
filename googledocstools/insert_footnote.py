@@ -18,6 +18,7 @@ from googledocstools.cli import (
     Progress,
     Stop,
     document_id,
+    failed_at,
     said,
     seconds,
     secrets,
@@ -173,12 +174,10 @@ def _run(args, env, send, out):
             _empty(where, done, "The footnote's mark was %s, but its text could not be put in: "
                    "Google answered with an error: %s." % (done, said(error)))
         progress.step = "reading the document again, to check the footnote is there"
+        progress.made = done
         afterwards = session.document(args.document, ACCEPTED)
-    except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while %s: %s." % (progress.step, error))
-    except google.Answered as error:
-        raise Stop(GOOGLE, "Google answered with an error while %s: %s."
-                   % (progress.step, said(error)))
+    except (google.Unreachable, google.Answered) as error:
+        raise failed_at(progress, error)
     number, missing = check(afterwards, args.after, args.remove, note_id, spans)
     if missing:
         raise Stop(UNEXPECTED, "The footnote is not in the document as asked: %s. Look at it "

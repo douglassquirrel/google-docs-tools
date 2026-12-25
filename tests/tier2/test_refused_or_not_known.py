@@ -7,7 +7,7 @@ import re
 import pytest
 
 from googledocstools import google
-from tests.tier2.conftest import DOC_ID, PLACE
+from tests.tier2.conftest import DOC_ID
 from tests.tier2.test_check_doc_format import book
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
@@ -40,7 +40,6 @@ def _error(status):
     return status, {"error": {"code": status, "message": "Google's own words"}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("write", WRITES, ids=NAMES, indirect=True)
 @pytest.mark.parametrize("answer", [
     (503, b'{"error": {"code": 503, "message": "Google\'s own words"}}'), (502, b"<html>"),
@@ -67,7 +66,6 @@ def test_a_refusal_is_told_as_one(write, fake, status):
     assert "may or may not" not in result.err and DENIED.search(result.err)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_second_write_of_a_footnote_not_known_says_that_its_text_may_be_there(footnote, fake):
     sent = []
 
@@ -89,7 +87,6 @@ CHECKED = [each for each in zip(WRITES, NAMES) if each[0][0] in (
     "edit", "put", "footnote", "set_paragraph", "set_text", "doc_format")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("write", [each for each, _ in CHECKED], indirect=True,
                          ids=[name for _, name in CHECKED])
 @pytest.mark.parametrize("outcome", [google.Unreachable("timed out"), (500, b"")],

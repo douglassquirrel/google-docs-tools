@@ -14,6 +14,7 @@ from googledocstools.cli import (
     Progress,
     Stop,
     document_id,
+    failed_at,
     said,
     seconds,
     secrets,
@@ -133,12 +134,10 @@ def _run(args, env, send, out):
         if made and not args.dry_run:
             _change(session, args, described, made, progress)
             progress.step = "reading the document again, to check it"
+            progress.made = "made" if args.direct else "suggested"
             wrong = wrong_after(session.document(args.document, ACCEPTED), placed, underline)
-    except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while %s: %s." % (progress.step, error))
-    except google.Answered as error:
-        raise Stop(GOOGLE, "Google answered with an error while %s: %s."
-                   % (progress.step, said(error)))
+    except (google.Unreachable, google.Answered) as error:
+        raise failed_at(progress, error)
     for one in placed:
         out.write("%s %s%s%s\n" % (
             report(one), "would be " if args.dry_run and not one.already else "",

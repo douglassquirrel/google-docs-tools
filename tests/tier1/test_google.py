@@ -271,7 +271,6 @@ def test_unshare_deletes_that_one_sharing_and_takes_googles_empty_answer(fake):
 
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status,body", [(500, b""), (503, b"<html>"), (408, b""), (302, b""),
                                          (200, b"not JSON"), (200, b"[]")])
 def test_a_write_whose_answer_does_not_say_whether_it_was_done_is_not_a_refusal(
@@ -293,7 +292,6 @@ def test_a_write_google_refuses_is_told_with_its_words(fake, status):
     assert (raised.value.status, raised.value.message) == (status, "No.")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_sharings_are_a_files_permissions_from_every_page(fake):
     session = signed_in(fake)
     pages = {None: {"permissions": [{"id": "1", "type": "user"}], "nextPageToken": "two"},
@@ -311,7 +309,6 @@ def test_sharings_are_a_files_permissions_from_every_page(fake):
                       ["nextPageToken,permissions(id,type)"])] * 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_list_of_sharings_that_is_not_there_is_an_error_and_not_none(fake):
     session = signed_in(fake)
     session.send = lambda *a: (200, b"{}")
@@ -327,7 +324,6 @@ def test_unshare_that_google_refuses_is_an_error(fake):
     assert raised.value.status == 403
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_already_gone_is_taken_back(fake):
     fake.add("file-1", "x.png", "image/png")
     assert signed_in(fake).unshare("file-1", "no-such-sharing") is None

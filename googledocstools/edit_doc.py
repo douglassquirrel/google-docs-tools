@@ -14,6 +14,7 @@ from googledocstools.cli import (
     Progress,
     Stop,
     document_id,
+    failed_at,
     said,
     seconds,
     secrets,
@@ -131,12 +132,10 @@ def _run(args, env, send, out):
             return OK
         _change(session, args, described, located, progress)
         progress.step = "reading the document again, to check the edits are there"
+        progress.made = done
         afterwards = session.document(args.document, ACCEPTED)
-    except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while %s: %s." % (progress.step, error))
-    except google.Answered as error:
-        raise Stop(GOOGLE, "Google answered with an error while %s: %s."
-                   % (progress.step, said(error)))
+    except (google.Unreachable, google.Answered) as error:
+        raise failed_at(progress, error)
     missing = check_after(afterwards, located)
     for edit in located:
         out.write("%s %s%s\n" % (report(edit), done,

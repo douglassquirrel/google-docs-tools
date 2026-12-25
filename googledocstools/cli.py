@@ -84,6 +84,20 @@ class Progress:
     """Which step a run is at, for the message if Google cannot be reached during it."""
 
     step = "signing in"
+    made = None  # once the change is in the document, how: "made" or "suggested"
+
+
+def failed_at(progress, error):
+    """The Stop for a call to Google that failed at this step, saying first, where it was made, that
+    the change was: whoever does not know that makes it twice."""
+    if isinstance(error, google.Unreachable):
+        told = "Google could not be reached while %s: %s." % (progress.step, error)
+    else:
+        told = "Google answered with an error while %s: %s." % (progress.step, said(error))
+    if progress.made:
+        told = ("The change was %s, but it could not be checked: %s Do not run this again before you "
+                "have looked at the document." % (progress.made, told))
+    return Stop(GOOGLE, told)
 
 
 def sign_in(session, client_id, client_secret, refresh_token):

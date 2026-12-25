@@ -337,14 +337,17 @@ changed the document since it was read.
 it can fetch, and will not fetch a Drive file that is not shared. So the file is uploaded into the
 folder, named `picture for <document>, <time> UTC, <file name>`; that one copy is shared "anyone
 with the link can view" for the one change to the document; and the sharing is taken back straight
-after, however that change ends: made, refused, interrupted by Ctrl-C, or stopped by a fault. The
-document keeps its own copy of the picture, so it stays after the sharing is gone. The uploaded copy
-stays in the folder, not shared, and the run prints its link. If the sharing cannot be taken back, or
-taking it back is itself interrupted, the run fails with exit 4 and a message starting `STILL SHARED`
-that names the copy: open it in Drive, choose Share, and set General access to Restricted. Two
-things it cannot tell you of: Ctrl-C in the moment Google is being asked to share the copy, and the
-program being ended from outside (`kill`, or its Terminal window closed) while the copy is shared.
-After either, look at the copy's sharing in the folder yourself.
+after, however that change ends: made, refused, stopped by a fault, or stopped by you or by the Mac:
+Ctrl-C, `kill`, a time limit, or the Terminal window closed. A stop that comes while Google is being
+asked to share the copy, or while the sharing is being taken back, waits for that to be over: at most
+the `--timeout` of each call. Where Google's answer to the sharing is lost, the copy's sharings are
+looked up and the one with anyone is taken back, and the document is not changed. Taking back is tried
+three times. The document keeps its own copy of the picture, so it stays after the sharing is gone.
+The uploaded copy stays in the folder, not shared, and the run prints its link. If the sharing cannot
+be taken back, the run fails with exit 4 and a message starting `STILL SHARED` that names the copy:
+open it in Drive, choose Share, and set General access to Restricted. Two things nothing here can
+help: `kill -9`, and a Mac that stops, while the copy is shared. After either, look at the copy's
+sharing in the folder yourself.
 
 ### `replace-picture`: a new picture in place of an old one
 
@@ -788,6 +791,7 @@ words not straight after them.
 | 0 | Done (or, with `--dry-run`, checked). For `watch-doc`, the look worked, whether or not anything is new: the summary line says which. |
 | 6 | `watch-doc --wait`: nothing new in `--for` seconds. |
 | 130, 143 | `watch-doc --wait`: stopped while it waited (Ctrl-C, or told to stop); the snapshot of its last look is kept. |
+| 129, 130, 143, for the picture commands | Stopped (the window closed, Ctrl-C, or told to stop) while the picture was being put in: the uploaded copy is not shared, and the message says whether the picture may be in the document. |
 | 1 | `check-typography`: something to fix. `check-doc-format`: something does not match the format (after the fix, with `--fix`). |
 | 2, for `edit-doc`, `set-text`, `check-doc-format` and `set-paragraph` | Also: an edits file, list or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
 | 2, for `insert-paragraphs` | Also: a content file that cannot be read, is not UTF-8, or has faults (each named with its line), or holds the words of `--after` or `--before`; neither of those given, or words empty or with a line break. Nothing is contacted. |
@@ -796,7 +800,7 @@ words not straight after them.
 | 2 | Bad arguments or settings: for `google-sign-in`, an `--env-file` in a shared secrets set; a `DOC` that is not an id or an address, flags that do not go together, an address not in `COMMENT_RECIPIENTS`, an unreadable `--settings` file, an empty marker. For `watch-doc`, also a `--snapshot` file that is not its snapshot of this document, or no folder to make it in; the file is left as it was. |
 | 2, for the picture commands | Also: a picture file that is not a PNG, JPEG or GIF, is empty, over 50 MB or over 25 megapixels; no upload folder; `--list` with other flags. Nothing is contacted. |
 | 3 | Cannot sign in to Google: a secret is not set or empty, or Google refused the stored token (run `google-sign-in` again). |
-| 4 | Google could not be reached, or answered with an error; the message names the step and Google's own words. For the picture commands, also a picture Google could not fetch, a document changed by someone while the command ran (run it again), or a sharing that could not be taken back (`STILL SHARED`, see above). When Google stopped answering partway, the message says what may or may not have happened. |
+| 4 | Google could not be reached, or answered with an error; the message names the step and Google's own words. Where Google refused a change, it says that nothing was changed; where its answer does not say (none came, it could not be read, or it was a fault of Google's own), that the change may or may not have been made; where the change was made and only the check after it failed, that first. For the picture commands, also a picture Google could not fetch, a document changed by someone while the command ran (run it again), or a sharing that could not be taken back (`STILL SHARED`, see above). |
 | 4, for `edit-doc`, `insert-paragraphs`, `check-doc-format`, `set-paragraph` and `set-text` | Also the document changed while the command read it (nothing was changed; run it again), or Google went out of reach while the change was being made (the message says it may or may not have been made, and how to look). |
 | 4, for `insert-footnote` | Also the document changed while it read it (nothing was changed); or the mark was made but its text could not be put in, or Google did not say which footnote it made: the message says the document holds an empty footnote mark (or may, if Google went out of reach), after which words, and what to do. |
 | 5, for `insert-footnote` | Also `--after`'s words not in the document exactly once or touching a pending suggestion, or `--remove`'s words not straight after them (nothing was changed); or the footnote not in the document as asked afterwards. |
@@ -997,6 +1001,16 @@ are still to come.
   link, and nothing said so. If a run of yours ended that way, look at the copy in the upload folder.
 - 24 December 2026: every command takes an answer from Google that is cut short or garbled as Google
   out of reach, with the usual message and exit 4; it ended in a traceback before.
+- 25 December 2026: `insert-picture` and `replace-picture`, with a picture from a file, take the copy's
+  sharing back also when the run is ended by `kill`, a time limit or a closed window, when it is
+  stopped while the sharing is being asked for, and when Google's answer to the sharing is lost; they try
+  three times. Before, each of these could leave the copy open to anyone with the link, the first three
+  with no word said. A stop now ends in a plain message and exit 129, 130 or 143, not a traceback.
+- 25 December 2026: every command that writes says "nothing was changed" only where Google refused the
+  change. Before, it said so too where Google's answer did not tell (a 5xx, or one that could not be
+  read), and a change that had been made could be made again. It now says "may or may not", with exit 4 as
+  before. Where the change was made and only the check after it failed, the message starts "The
+  change was made" (or "suggested").
 
 ## Contributing
 

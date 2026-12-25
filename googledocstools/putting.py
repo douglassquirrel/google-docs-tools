@@ -15,8 +15,10 @@ from collections import namedtuple
 from googledocstools import google
 from googledocstools.cli import GOOGLE, UNEXPECTED, USAGE, Stop, said, settings_file
 from googledocstools.picture_file import NotAPicture, read_picture
+from googledocstools.stopping import ToldToStop, held
 
 LONGEST = 2000  # Google takes a picture's address, or a link, of at most 2 kB
+WAITS = (1, 2, None)  # seconds after each try to take the sharing back; None: the last try
 FOLDER_SETTING = "UPLOAD_FOLDER_ID"
 DRIVE_PICTURE = "https://drive.google.com/uc?id=%s"
 UNSHARE = ("Open it in Drive, choose Share, and set General access to Restricted, so that only "
@@ -25,6 +27,8 @@ UNSHARE = ("Open it in Drive, choose Share, and set General access to Restricted
 # Where the picture comes from: an address Google fetches, or a picture read from a file, to be
 # uploaded into folder.
 Source = namedtuple("Source", "url picture path folder")
+# An uploaded copy: its id, its link (or where it is), and its name and folder as printed.
+Copy = namedtuple("Copy", "id link kept")
 
 
 def link_address(text):
@@ -123,32 +127,14 @@ def _change(session, document, name, link, requests, revision):
 
 
 def _why(error):
-    """What stopped the sharing being taken back, for the message that says so."""
-    if isinstance(error, (google.Unreachable, google.Answered)):
-        return str(error)
-    return "it was interrupted" if isinstance(error, KeyboardInterrupt) else repr(error)
+    """What went wrong with a call about the sharing, for the message that says so."""
+    if isinstance(error, google.Unreachable):
+        return "Google could not be reached: %s" % error
+    return str(error) if isinstance(error, google.Answered) else repr(error)
 
 
-def _became_of_the_change(failed, link):
-    """What is known of the change to the document, given what ended it (None: it was made)."""
-    if failed is None:
-        return "The picture is in the document."
-    if isinstance(failed, Stop):
-        return failed.message
-    if isinstance(failed, KeyboardInterrupt):
-        ended = "The run was interrupted while the picture was going in"
-    else:
-        ended = "Putting the picture in ended on a fault this command does not expect (%r)" % failed
-    return "%s, so the picture may or may not be in the document: look at it (%s)." % (ended, link)
-
-
-def put_in(session, found, document, name, link, requests_for, revision, copy_name, sleep):
-    """Make the one change, with the picture from an address, or from its uploaded copy shared
-    only for the change. The line saying what became of the copy ("" for an address); or stop.
-    sleep(n) waits n seconds."""
-    if found.url is not None:
-        _change(session, document, name, link, requests_for(found.url), revision)
-        return ""
+def _upload(session, found, copy_name):
+    """Upload the picture into its folder; or stop, saying whether it may be there."""
     try:
         made = session.upload(found.folder, copy_name, found.picture.mime, found.picture.data)
     except google.Unreachable as error:
@@ -158,34 +144,108 @@ def put_in(session, found, document, name, link, requests_for, revision, copy_na
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while uploading the picture: %s. "
                    "Nothing was uploaded, shared or changed." % said(error))
-    copy, copy_link = made.get("id"), made.get("webViewLink") or "the folder %s" % found.folder
-    kept = "%s, in the folder %s" % (copy_name, found.folder)
+    if not made.get("id"):
+        raise Stop(GOOGLE, "Google took the uploaded picture but did not say which file it made: look "
+                   "for %r in the folder %s; nothing was shared and the document was not changed."
+                   % (copy_name, found.folder))
+    return Copy(made["id"], made.get("webViewLink") or "the folder %s" % found.folder,
+                "%s, in the folder %s" % (copy_name, found.folder))
+
+
+def _share(session, copy):
+    """Share the copy: (the sharing's id, None), or (None, what went wrong) where it may have been
+    shared. Or stop, where Google refused and so it was not."""
+    lost = "%s The document was not changed."
     try:
-        shared = session.share_with_anyone(copy)
+        shared = session.share_with_anyone(copy.id)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while sharing the uploaded copy: %s. It "
-                   "may or may not be shared with anyone who has the link: check it (%s). %s The "
-                   "document was not changed." % (error, copy_link, UNSHARE))
+        return None, Stop(GOOGLE, lost % (
+            "Google could not be reached while sharing the uploaded copy: %s." % error))
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while sharing the uploaded copy: %s. "
                    "It was not shared, and the document was not changed. The copy is kept, not "
-                   "shared: %s (%s)." % (said(error), kept, copy_link))
-    # From here the copy is shared, so everything is caught, Ctrl-C too: however the change ends,
-    # the sharing is taken back, or the run ends saying that it was not.
-    failed = None
+                   "shared: %s (%s)." % (said(error), copy.kept, copy.link))
+    except Exception as error:  # noqa: BLE001 (the sharing is taken back before it is raised)
+        return None, error
+    if not shared:
+        return None, Stop(GOOGLE, lost % "Google shared the uploaded copy but did not say which "
+                          "sharing it made.")
+    return shared, None
+
+
+def _change_heeding(stops, change, link):
+    """Make the change, ending at once if told to stop. What ended it; None if it was made."""
+    begun = False
     try:
-        _change(session, document, name, link, requests_for(DRIVE_PICTURE % copy), revision)
-    except BaseException as error:  # noqa: BLE001 (Ctrl-C too)
-        failed = error
-    try:
-        session.unshare(copy, shared)
-    except BaseException as error:  # noqa: BLE001 (Ctrl-C too)
-        raise Stop(GOOGLE, "STILL SHARED: the uploaded copy %s is still shared with anyone who "
-                   "has the link (%s), because taking the sharing back failed: %s. %s %s" % (
-                       kept, copy_link, _why(error), UNSHARE, _became_of_the_change(failed, link)))
+        try:
+            stops.heed()
+            begun = True
+            change()
+        finally:
+            stops.hold()
+    except ToldToStop as stop:
+        return Stop(stop.exit_code, "This was stopped while the picture was going in, so the picture "
+                    "may or may not be in the document: look at it (%s)." % link if begun else
+                    "This was stopped before the picture was put in. The document was not changed.")
+    except BaseException as error:  # noqa: BLE001 (the sharing is taken back before it is raised)
+        return error
+    return None
+
+
+def _take_back(session, copy, shared, sleep):
+    """Take the sharing back, trying a few times, which does no harm. Without its id, every sharing
+    of the copy with anyone is looked for. None once it is gone; or what went wrong the last time."""
+    for wait in WAITS:
+        try:
+            ids = [shared] if shared else [
+                each["id"] for each in session.sharings(copy.id) if each.get("type") == "anyone"]
+            for each in ids:
+                session.unshare(copy.id, each)
+            return None
+        except (google.Unreachable, google.Answered) as error:
+            failed = error
+        except Exception as error:  # noqa: BLE001 (told, as whatever else leaves the copy shared)
+            return error
+        if wait:
+            sleep(wait)
+    return failed
+
+
+def _became_of_the_change(failed, link):
+    """What is known of the change to the document, given what ended it (None: it was made)."""
+    if failed is None:
+        return "The picture is in the document."
     if isinstance(failed, Stop):
-        raise Stop(failed.code, "%s The uploaded copy is kept, not shared: %s (%s)." % (
-            failed.message, kept, copy_link))
-    if failed is not None:
+        return failed.message
+    return ("Putting the picture in ended on a fault this command does not expect (%r), so the "
+            "picture may or may not be in the document: look at it (%s)." % (failed, link))
+
+
+def put_in(session, found, document, name, link, requests_for, revision, copy_name, sleep):
+    """Make the one change, with the picture from an address, or from its uploaded copy shared
+    only for the change. The line saying what became of the copy ("" for an address); or stop.
+    sleep(n) waits n seconds."""
+    if found.url is not None:
+        _change(session, document, name, link, requests_for(found.url), revision)
+        return ""
+    copy = _upload(session, found, copy_name)
+    # From before the sharing is asked for until it is taken back, nothing ends the run but where
+    # it is heeded, and there what ended it is kept until the sharing is gone.
+    with held() as stops:
+        shared, failed = _share(session, copy)
+        if failed is None:
+            failed = _change_heeding(stops, lambda: _change(
+                session, document, name, link, requests_for(DRIVE_PICTURE % copy.id), revision),
+                link)
+        left = _take_back(session, copy, shared, sleep)
+    if left is not None:
+        raise Stop(GOOGLE, "STILL SHARED: as far as is known, the uploaded copy %s is still shared "
+                   "with anyone who has the link (%s), because taking the sharing back failed: %s. "
+                   "%s %s" % (copy.kept, copy.link, _why(left), UNSHARE,
+                              _became_of_the_change(failed, link)))
+    if failed is None:
+        return "Uploaded copy: %s, kept and no longer shared: %s\n" % (copy.kept, copy.link)
+    if not isinstance(failed, Stop):
         raise failed
-    return "Uploaded copy: %s, kept and no longer shared: %s\n" % (kept, copy_link)
+    raise Stop(failed.code, "%s The uploaded copy is kept, not shared: %s (%s)." % (
+        failed.message, copy.kept, copy.link))

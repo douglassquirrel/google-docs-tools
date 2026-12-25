@@ -375,7 +375,6 @@ def test_a_change_that_breaks_is_unshared_and_still_ends_the_run(insert, fake, e
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number,code", ENDINGS)
 def test_a_run_stopped_during_the_change_takes_the_sharing_back_at_once(
         insert, fake, outside, number, code):
@@ -389,7 +388,6 @@ def test_a_run_stopped_during_the_change_takes_the_sharing_back_at_once(
     assert "kept, not shared: %s" % UPLOADED in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number,code", ENDINGS)
 def test_a_run_stopped_while_the_sharing_is_asked_for_waits_for_its_id_and_takes_it_back(
         insert, fake, outside, number, code):
@@ -403,7 +401,6 @@ def test_a_run_stopped_while_the_sharing_is_asked_for_waits_for_its_id_and_takes
     assert "kept, not shared: %s" % UPLOADED in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number", [number for number, _ in ENDINGS])
 def test_a_run_stopped_while_the_sharing_is_taken_back_finishes_taking_it_back(
         insert, fake, outside, number):
@@ -413,7 +410,6 @@ def test_a_run_stopped_while_the_sharing_is_taken_back_finishes_taking_it_back(
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stopped_twice_as_a_closed_window_does_it_still_takes_the_sharing_back(
         insert, fake, outside):
     fake.instead[CHANGE] = outside(signal.SIGHUP)
@@ -443,7 +439,6 @@ LOST = [(google.Unreachable("timed out"), "could not be reached"),
         ((408, b'{"error": {"message": "Too slow"}}'), "Too slow")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("outcome,told", LOST)
 def test_a_sharing_whose_answer_is_lost_is_looked_for_and_taken_back(
         insert, fake, outcome, told):
@@ -456,7 +451,6 @@ def test_a_sharing_whose_answer_is_lost_is_looked_for_and_taken_back(
     assert "kept, not shared: %s" % UPLOADED in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_whose_answer_is_lost_and_was_not_made_leaves_nothing_to_take_back(insert, fake):
     fake.answers[SHARE] = (503, {"error": {"code": 503, "message": "Try later"}})
     result = insert()
@@ -464,7 +458,6 @@ def test_a_sharing_whose_answer_is_lost_and_was_not_made_leaves_nothing_to_take_
     assert fake.writes() == [UPLOAD, SHARE] and _last(fake) == LIST
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_only_the_sharing_with_anyone_is_taken_back_when_its_id_is_not_known(insert, fake):
     def with_a_person(call):
         fake.files["upload-1"]["permissions"].append({"id": "person-1", "type": "user"})
@@ -476,7 +469,6 @@ def test_only_the_sharing_with_anyone_is_taken_back_when_its_id_is_not_known(ins
     assert [each["id"] for each in fake.files["upload-1"]["permissions"]] == ["person-1"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unforeseen_fault_while_sharing_still_ends_with_the_sharing_taken_back(insert, fake):
     fake.instead[SHARE] = _done_then(fake, FAULT)
     with pytest.raises(RuntimeError) as raised:
@@ -493,7 +485,6 @@ def test_a_sharing_google_refuses_is_said_not_to_have_been_made(insert, fake):
     assert fake.writes() == [UPLOAD, SHARE] and _last(fake) == SHARE
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("outcome", [google.Unreachable("timed out"),
                                      (503, b'{"error": {"message": "Try later"}}')])
 def test_taking_the_sharing_back_is_tried_three_times(insert, fake, outcome):
@@ -514,7 +505,6 @@ def test_taking_the_sharing_back_is_tried_three_times(insert, fake, outcome):
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_taken_back_whose_answer_is_lost_is_found_gone_at_the_next_try(insert, fake):
     fake.instead[UNSHARE] = lambda call: (
         (fake._answer(call)[0], b"") if insert.slept else _done_then(fake, (502, b""))(call))
@@ -523,7 +513,6 @@ def test_a_sharing_taken_back_whose_answer_is_lost_is_found_gone_at_the_next_try
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_that_cannot_be_taken_back_is_loud_after_three_tries(insert, fake):
     fake.unshare_refused = True
     result = insert()
@@ -534,7 +523,6 @@ def test_a_sharing_that_cannot_be_taken_back_is_loud_after_three_tries(insert, f
     assert "The picture is in the document" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("answer", [(503, {"error": {"code": 503, "message": "Try later"}}),
                                     (200, {"no": "list"})])
 def test_a_sharing_that_cannot_even_be_looked_for_is_loud(insert, fake, answer):
@@ -545,7 +533,6 @@ def test_a_sharing_that_cannot_even_be_looked_for_is_loud(insert, fake, answer):
     assert "The document was not changed" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stopped_change_whose_sharing_cannot_be_taken_back_is_loud(insert, fake, outside):
     fake.instead[CHANGE] = outside(signal.SIGINT)
     fake.unshare_refused = True
@@ -586,7 +573,6 @@ def test_an_answer_to_the_change_cut_short_is_exit_4_and_the_copy_unshared(
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_google_out_of_reach_from_the_sharing_on_is_loud(insert, fake):
     fake.unreachable_after = 5
     result = insert()
@@ -594,7 +580,6 @@ def test_google_out_of_reach_from_the_sharing_on_is_loud(insert, fake):
     assert "The document was not changed" in result.err and insert.slept == [1, 2]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_upload_google_gives_no_id_for_is_not_shared_and_the_run_says_so(insert, fake):
     fake.instead[UPLOAD] = _done_then(fake, (200, b"{}"))
     result = insert()

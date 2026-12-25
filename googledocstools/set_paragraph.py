@@ -15,6 +15,7 @@ from googledocstools.cli import (
     Progress,
     Stop,
     document_id,
+    failed_at,
     said,
     seconds,
     secrets,
@@ -162,15 +163,13 @@ def _run(args, env, send, out):
         else:
             _change(session, args, described, requests, progress)
             progress.step = "reading the document again, to check it"
+            progress.made = "made" if args.direct else "suggested"
             _check_after(args, session.document(args.document, ACCEPTED), fmt, found)
             out.write("Set: %s\n%s\n" % (", ".join(wanted), (
                 "Made %s; the paragraph has the format." if args.direct else
                 "Suggested as %s; once accepted, the paragraph has the format.") % shown))
-    except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while %s: %s." % (progress.step, error))
-    except google.Answered as error:
-        raise Stop(GOOGLE, "Google answered with an error while %s: %s."
-                   % (progress.step, said(error)))
+    except (google.Unreachable, google.Answered) as error:
+        raise failed_at(progress, error)
     out.write(_listing(args, fmt, found) + (warning(fmt) if args.part == "block_quote" else ""))
     return OK
 
