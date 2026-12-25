@@ -41,16 +41,23 @@ def test_help_names_every_flag_and_contacts_nothing(replace, fake):
     assert fake.calls == []
 
 
+# Google's ids for the three pictures, as the stand-in makes them.
+ONE, TWO, THREE = ("picture:https://img.example/%s@%sxNone" % each for each in (
+    ("one.png", 220), ("two.png", 165), ("three.png", 300)))
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_list_numbers_the_pictures_with_width_source_link_and_what_follows_and_writes_nothing(
         replace, fake):
     result = replace(DOC_ID, "--list", defaults=False)
     assert (result.code, result.err) == (0, "")
     assert result.out == (
         "3 pictures in %s\n"
-        '1. 220 pt wide, from https://img.example/one.png, then "Caption one."\n'
+        '1. 220 pt wide, from https://img.example/one.png, then "Caption one.", id %s\n'
         "2. 165 pt wide, from https://img.example/two.png, linked to https://v.example/two, "
-        'then "Caption two, under the second picture."\n'
-        '3. 300 pt wide, from https://img.example/three.png, then "After."\n' % DOC_NAME)
+        'then "Caption two, under the second picture.", id %s\n'
+        '3. 300 pt wide, from https://img.example/three.png, then "After.", id %s\n'
+        % (DOC_NAME, ONE, TWO, THREE))
     assert fake.writes() == []
 
 
@@ -59,10 +66,11 @@ def test_list_of_a_document_with_no_pictures_says_so(replace, fake):
     assert replace(DOC_ID, "--list", defaults=False).out == "No pictures in %s\n" % DOC_NAME
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_list_says_what_google_does_not(replace, fake):
     replace.document([[(PICTURE, {})], [(PICTURE, {})]])
     assert replace(DOC_ID, "--list", defaults=False).out == (
-        "2 pictures in %s\n1. width not given\n2. width not given\n" % DOC_NAME)
+        "2 pictures in %s\n1. width not given, id picture\n2. width not given, id picture\n" % DOC_NAME)
 
 
 def test_picture_2_from_a_file_keeps_its_link_width_and_caption_and_the_others_stay(
@@ -90,8 +98,9 @@ def test_picture_2_from_a_file_keeps_its_link_width_and_caption_and_the_others_s
         % (DOC_NAME, fake.link(DOC_ID), replace.file, UPLOADED, UPLOADS, fake.link("upload-1")))
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_picture_with_no_link_gets_none_and_width_wins_when_given(replace, fake):
-    result = replace(DOC_ID, "--picture", "1", "--image-url", PICTURE_URL, "--width", "100",
+    result = replace(DOC_ID, "--picture", ONE, "--image-url", PICTURE_URL, "--width", "100",
                      defaults=False)
     assert result.code == 0
     assert fake.paragraphs(DOC_ID)[1] == [(PICTURE, _look(PICTURE_URL, 100))]
@@ -99,8 +108,9 @@ def test_a_picture_with_no_link_gets_none_and_width_wins_when_given(replace, fak
     assert "Picture link" not in result.out
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_last_picture_can_be_replaced(replace, fake):
-    assert replace(DOC_ID, "--picture", "3", "--image-url", PICTURE_URL, defaults=False).code == 0
+    assert replace(DOC_ID, "--picture", THREE, "--image-url", PICTURE_URL, defaults=False).code == 0
     assert fake.paragraphs(DOC_ID)[5] == [(PICTURE, _look(PICTURE_URL, 300))]
 
 
@@ -110,7 +120,7 @@ def test_a_picture_beyond_the_last_is_exit_5_and_nothing_is_uploaded(replace, fa
     assert fake.writes() == []
 
 
-@pytest.mark.parametrize("number", ["0", "-1", "two", "1.5"])
+@pytest.mark.parametrize("number", ["0", "-1", "1.5", "", "two words"])
 def test_a_picture_number_that_is_not_1_or_more_is_refused(replace, fake, number):
     result = replace(DOC_ID, "--picture", number, "--image-url", PICTURE_URL, defaults=False)
     assert result.code == 2 and "--picture" in result.err and fake.calls == []
@@ -204,12 +214,13 @@ def test_the_command_runs_from_any_folder(tmp_path):
     assert done.returncode == 0 and "--picture" in done.stdout and done.stderr == ""
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_settings_file_in_the_home_folder_is_read(replace, fake, env, tmp_path, monkeypatch,
                                                       capsys):
     from googledocstools import replace_picture
 
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    code = replace_picture.main([DOC_ID, "--picture", "1", "--image-file", str(replace.file)],
+    code = replace_picture.main([DOC_ID, "--picture", ONE, "--image-file", str(replace.file)],
                                 env=env, send=fake)
     capsys.readouterr()
     assert code == 0 and fake.files["upload-1"]["parents"] == [UPLOADS]
@@ -221,3 +232,52 @@ def test_an_interrupted_change_is_unshared_and_ends_in_plain_words(replace, fake
     result = replace()
     assert fake.files["upload-1"]["permissions"] == []
     assert result.code == 143 and "stopped while the picture was going in" in result.err
+
+
+# --- which picture ----------------------------------------------------------------------------
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number,mark", [("1", ONE), ("2", TWO), ("3", THREE)])
+def test_a_number_alone_among_several_is_refused_naming_the_picture_that_has_it_now(
+        replace, fake, number, mark):
+    result = replace(DOC_ID, "--picture", number, "--image-file", str(replace.file), defaults=False)
+    assert result.code == 5 and fake.writes() == [] and result.out == ""
+    assert "picture %s is now the one " % number in result.err
+    assert "--picture %s" % mark in result.err and "Nothing was changed" in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_picture_put_in_above_since_the_list_does_not_change_which_one_goes(replace, fake):
+    listed = replace(DOC_ID, "--list", defaults=False).out
+    assert "2. 165 pt wide" in listed and "id %s\n" % TWO in listed
+    replace.document(["Before.", replace.picture("https://img.example/new.png", 90),
+                      replace.picture("https://img.example/one.png", 220),
+                      replace.picture("https://img.example/two.png", 165), "After."])
+    result = replace(DOC_ID, "--picture", TWO, "--image-file", str(replace.file), defaults=False)
+    assert (result.code, result.err) == (0, "")
+    assert "Replaced: picture 3, from https://img.example/two.png" in result.out
+    assert [runs[0][1].get("picture", {}).get("uri") for runs in fake.paragraphs(DOC_ID)[1:4]] == [
+        "https://img.example/new.png", "https://img.example/one.png", DRIVE_URI]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_picture_gone_since_the_list_is_exit_5_and_no_other_is_touched(replace, fake):
+    replace.document(["Before.", replace.picture("https://img.example/one.png", 220), "After."])
+    result = replace(DOC_ID, "--picture", TWO, "--image-file", str(replace.file), defaults=False)
+    assert result.code == 5 and fake.writes() == []
+    assert "no picture with the id %s" % TWO in result.err and "--list" in result.err
+    assert "Nothing was changed" in result.err
+
+
+def test_the_number_1_of_an_only_picture_is_enough(replace, fake):
+    replace.document(["Before.", replace.picture("https://img.example/one.png", 220), "After."])
+    result = replace(DOC_ID, "--picture", "1", "--image-file", str(replace.file), defaults=False)
+    assert (result.code, result.err) == (0, "")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_id_that_two_pictures_have_is_refused(replace, fake):
+    replace.document([replace.picture("https://img.example/one.png", 220),
+                      replace.picture("https://img.example/one.png", 220)])
+    result = replace(DOC_ID, "--picture", ONE, "--image-url", PICTURE_URL, defaults=False)
+    assert result.code == 5 and "2 pictures with the id" in result.err and fake.writes() == []
