@@ -592,3 +592,12 @@ def test_google_out_of_reach_from_the_sharing_on_is_loud(insert, fake):
     result = insert()
     assert result.code == 4 and "STILL SHARED" in result.err and result.out == ""
     assert "The document was not changed" in result.err and insert.slept == [1, 2]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_upload_google_gives_no_id_for_is_not_shared_and_the_run_says_so(insert, fake):
+    fake.instead[UPLOAD] = _done_then(fake, (200, b"{}"))
+    result = insert()
+    assert result.code == 4 and fake.writes() == [UPLOAD]
+    assert "did not say which file it made" in result.err and UPLOADED in result.err
+    assert "nothing was shared and the document was not changed" in result.err

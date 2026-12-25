@@ -269,11 +269,6 @@ def test_unshare_deletes_that_one_sharing_and_takes_googles_empty_answer(fake):
     assert fake.files["file-1"]["permissions"] == []
 
 
-def test_unshare_that_google_refuses_is_an_error(fake):
-    fake.add("file-1", "x.png", "image/png")
-    with pytest.raises(google.Answered) as raised:
-        signed_in(fake).unshare("file-1", "no-such-sharing")
-    assert raised.value.status == 404
 
 
 @pytest.mark.xfail(strict=True, reason="waiting for the code")
@@ -322,3 +317,17 @@ def test_a_list_of_sharings_that_is_not_there_is_an_error_and_not_none(fake):
     session.send = lambda *a: (200, b"{}")
     with pytest.raises(google.Answered):
         session.sharings("file-1")
+
+
+def test_unshare_that_google_refuses_is_an_error(fake):
+    session = signed_in(fake)
+    session.send = lambda *a: (403, b"{}")
+    with pytest.raises(google.Answered) as raised:
+        session.unshare("file-1", "permission-1")
+    assert raised.value.status == 403
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_sharing_already_gone_is_taken_back(fake):
+    fake.add("file-1", "x.png", "image/png")
+    assert signed_in(fake).unshare("file-1", "no-such-sharing") is None
