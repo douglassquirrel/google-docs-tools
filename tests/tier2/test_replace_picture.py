@@ -2,6 +2,7 @@
 link, width and caption, every refusal, and exactly what it writes."""
 import json
 import os
+import signal
 import subprocess
 import sys
 
@@ -215,11 +216,9 @@ def test_the_settings_file_in_the_home_folder_is_read(replace, fake, env, tmp_pa
     assert fake.files["upload-1"]["name"].startswith("picture for %s, 20" % DOC_NAME)
 
 
-def test_an_interrupted_change_is_unshared_and_still_ends_the_run(replace, fake):
-    def interrupted(call):
-        raise KeyboardInterrupt()
-
-    fake.instead[("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)] = interrupted
-    with pytest.raises(KeyboardInterrupt):
-        replace()
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_an_interrupted_change_is_unshared_and_ends_in_plain_words(replace, fake, outside):
+    fake.instead[("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)] = outside(signal.SIGTERM)
+    result = replace()
     assert fake.files["upload-1"]["permissions"] == []
+    assert result.code == 143 and "told to stop while the picture was going in" in result.err

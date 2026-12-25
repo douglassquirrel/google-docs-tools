@@ -1,5 +1,7 @@
 """Running the commands' main() against the stand-in. From online-publishing-tools' tier 2
 conftest (1 November 2026), for a document given by its id."""
+import json
+import signal
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -563,3 +565,27 @@ def cut_short(raw_answer):
     """The same, for an answer that promises 100 bytes and hangs up after 2."""
     return lambda status=200: raw_answer(
         b"HTTP/1.1 %d Said\r\nContent-Length: 100\r\n\r\n{}" % status)
+
+
+@pytest.fixture
+def outside():
+    """outside(number): for fake.instead, a call during which this process is sent that signal, as
+    kill or a closed Terminal window sends it; with then=fake, the call is answered after it. A
+    signal the command does not take fails the test, and does not end the whole test run."""
+    def untaken(number, frame):
+        pytest.fail("ended by signal %d, saying nothing" % number)
+
+    before = {each: signal.signal(each, untaken) for each in (signal.SIGTERM, signal.SIGHUP)}
+
+    def sent(number, then=None):
+        def instead(call):
+            signal.raise_signal(number)
+            if then is None:
+                pytest.fail("signal %d was let pass" % number)
+            status, answer = then._answer(call)
+            return status, answer if isinstance(answer, bytes) else json.dumps(answer).encode()
+        return instead
+
+    yield sent
+    for each, handler in before.items():
+        signal.signal(each, handler)

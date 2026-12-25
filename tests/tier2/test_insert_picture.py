@@ -2,6 +2,7 @@
 exactly what it writes."""
 import json
 import os
+import signal
 import subprocess
 import sys
 
@@ -354,9 +355,8 @@ def _ends_by_itself(run):
         pytest.fail("ended by the Ctrl-C, saying nothing")
 
 
-@pytest.mark.parametrize("error", [KeyboardInterrupt(), RuntimeError("an invented fault"),
-                                   SystemExit(9)])
-def test_a_change_that_is_interrupted_or_breaks_is_unshared_and_still_ends_the_run(
+@pytest.mark.parametrize("error", [RuntimeError("an invented fault"), SystemExit(9)])
+def test_a_change_that_breaks_is_unshared_and_still_ends_the_run(
         insert, fake, error):
     fake.instead[CHANGE] = _raises(error)
     with pytest.raises(type(error)) as raised:
@@ -414,3 +414,80 @@ def test_an_answer_to_the_change_cut_short_is_exit_4_and_the_copy_unshared(
     assert "may or may not be in the document" in result.err
     assert "kept, not shared" in result.err
     assert fake.files["upload-1"]["permissions"] == []
+
+
+# --- told to stop from outside ----------------------------------------------------------------
+
+ENDINGS = [(signal.SIGTERM, 143), (signal.SIGHUP, 129)]
+SHARED_THEN_NOT = _from_file_writes()
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number,code", ENDINGS)
+def test_a_run_ended_from_outside_during_the_change_takes_the_sharing_back(
+        insert, fake, outside, number, code):
+    fake.instead[CHANGE] = outside(number)
+    result = insert()
+    assert result.code == code and result.out == ""
+    assert fake.writes() == SHARED_THEN_NOT
+    assert fake.files["upload-1"]["permissions"] == []
+    assert "told to stop while the picture was going in" in result.err
+    assert "may or may not be in the document: look at it (%s)" % fake.link(DOC_ID) in result.err
+    assert "kept, not shared: %s" % UPLOADED in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_ctrl_c_during_the_change_ends_in_plain_words_with_the_copy_unshared(insert, fake):
+    fake.instead[CHANGE] = _raises(KeyboardInterrupt())
+    result = _ends_by_itself(insert)
+    assert result.code == 130 and result.out == ""
+    assert fake.writes() == SHARED_THEN_NOT
+    assert fake.files["upload-1"]["permissions"] == []
+    assert "interrupted while the picture was going in" in result.err
+    assert "may or may not be in the document: look at it (%s)" % fake.link(DOC_ID) in result.err
+    assert "kept, not shared: %s" % UPLOADED in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("number", [signal.SIGTERM, signal.SIGHUP])
+def test_a_run_ended_from_outside_while_the_sharing_is_taken_back_finishes_taking_it_back(
+        insert, fake, outside, number):
+    fake.instead[UNSHARE] = outside(number, then=fake)
+    result = insert()
+    assert (result.code, result.err) == (0, "")
+    assert fake.files["upload-1"]["permissions"] == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_told_to_stop_twice_as_a_closed_window_does_still_takes_the_sharing_back(
+        insert, fake, outside):
+    fake.instead[CHANGE] = outside(signal.SIGHUP)
+    fake.instead[UNSHARE] = outside(signal.SIGHUP, then=fake)
+    result = insert()
+    assert result.code == 129
+    assert fake.files["upload-1"]["permissions"] == []
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("ends", ["Ctrl-C", signal.SIGTERM, signal.SIGHUP])
+def test_a_run_ended_while_the_sharing_is_asked_for_says_that_the_copy_may_be_shared(
+        insert, fake, outside, ends):
+    fake.instead[SHARE] = _raises(KeyboardInterrupt()) if ends == "Ctrl-C" else outside(ends)
+    result = _ends_by_itself(insert)
+    assert result.code == 4 and result.out == ""
+    assert "MAY BE SHARED" in result.err and fake.link("upload-1") in result.err
+    assert "Restricted" in result.err and "The document was not changed" in result.err
+    assert fake.writes() == SHARED_THEN_NOT[:2]
+
+
+def test_a_run_told_to_outlive_its_window_goes_on_when_the_window_closes(insert, fake, outside):
+    signal.signal(signal.SIGHUP, signal.SIG_IGN)  # as nohup does; the fixture puts it back
+    fake.instead[CHANGE] = outside(signal.SIGHUP, then=fake)
+    result = insert()
+    assert (result.code, result.err) == (0, "")
+    assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+
+
+def test_what_the_signals_did_before_is_put_back_after_a_run(insert, outside):
+    before = [signal.getsignal(number) for number, _ in ENDINGS]
+    assert insert().code == 0
