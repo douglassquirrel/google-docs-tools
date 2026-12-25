@@ -876,7 +876,10 @@ real document, and `watch-doc` twice on a public sample document with nothing ch
 in, reading, comments, the snapshot). On 2 November 2026 the picture commands ran on scratch
 documents: `insert-picture` from a file, with a caption, a link and a width; `replace-picture --list`;
 `--picture 1` from a file of another shape (its link, width and caption kept) and `--picture 2` from
-an address; each uploaded copy was left shared with its owner alone. A real `--add` and real lists
+an address; each uploaded copy was left shared with its owner alone. On 25 December 2026
+`replace-picture` was stopped by Ctrl-C, TERM and a closed window's signal while the copy was being
+shared, while the picture went in and while the sharing was taken back, and by a TERM to the command
+that ran it: each time the copy was left shared with its owner alone. A real `--add` and real lists
 are still to come.
 
 ## Known limitations
