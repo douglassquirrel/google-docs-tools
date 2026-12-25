@@ -953,6 +953,7 @@ def described(paragraphs, revision="revision-1", footnotes=None):
                             embedded["size"]["height"] = {"magnitude": size[1], "unit": "PT"}
                     objects[object_id] = {"inlineObjectProperties": {"embeddedObject": embedded}}
                 element = {"inlineObjectId": object_id}
+                element.update({k: list(v) for k, v in style.items() if k in (INSERTED, DELETED)})
                 if "link" in style:
                     # As at Google (seen 26 October 2026): a picture's link is in the picture
                     # element's own textStyle.

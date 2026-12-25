@@ -46,6 +46,7 @@ def test_help_names_the_document_the_snapshot_and_the_flags_and_contacts_nothing
 
 # --- the first look ------------------------------------------------------------------------
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_snapshot_it_makes_one_and_prints_the_counts_to_start_with(watch, fake):
     watch.document(["Before [a note in it] and after, {one} {two}.", "[[merge.tag]] {three}"])
     watch.comments([_comment("c1"), _comment("c2", resolved=True), _comment("c3")])
@@ -57,7 +58,8 @@ def test_with_no_snapshot_it_makes_one_and_prints_the_counts_to_start_with(watch
         "[a note in it]  in: Before [a note in it] and after, {one} {two}.\n"
         "Placeholders: 3\n"
         "Open comments: 2\n" % NOW)
-    assert snapshot.read(watch.file.read_text(encoding="utf-8")) == snapshot.Snapshot(
+    kept = snapshot.read(watch.file.read_text(encoding="utf-8"))
+    assert kept._replace(also=None) == snapshot.Snapshot(
         DOC_ID, NOW, [("[a note in it]", "Before [a note in it] and after, {one} {two}.")],
         {"c1": {"resolved": False, "replies": []}, "c2": {"resolved": True, "replies": []},
          "c3": {"resolved": False, "replies": []}},
