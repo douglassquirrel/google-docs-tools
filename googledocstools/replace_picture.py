@@ -9,6 +9,7 @@ import datetime
 import os
 import re
 import sys
+import time
 
 from googledocstools import google
 from googledocstools.cli import (
@@ -136,7 +137,7 @@ def _read(args, env, send, folder):
                    % (progress.step, said(error)))
 
 
-def _run(args, env, send, default_settings, out, clock):
+def _run(args, env, send, default_settings, out, clock, sleep):
     _flags(args)
     found = None if args.list else source(args, default_settings)
     session, name, link, described = _read(args, env, send, found and found.folder)
@@ -170,14 +171,16 @@ def _run(args, env, send, default_settings, out, clock):
         return OK
     kept = put_in(session, found, args.document, name, link,
                   lambda uri: replacing(place.index, uri, width, place.link or None),
-                  described["revisionId"], copy_name)
+                  described["revisionId"], copy_name, sleep)
     out.write(lines + kept + details)
     return OK
 
 
-def main(argv, env=None, send=None, default_settings=None, clock=None):
-    """Run the command; the exit code. clock() is the time now, with its time zone."""
+def main(argv, env=None, send=None, default_settings=None, clock=None, sleep=None):
+    """Run the command; the exit code. clock() is the time now, with its time zone; sleep(n)
+    waits n seconds."""
     clock = (lambda: datetime.datetime.now(datetime.timezone.utc)) if clock is None else clock
+    sleep = time.sleep if sleep is None else sleep
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
     if default_settings is None:
@@ -187,7 +190,7 @@ def main(argv, env=None, send=None, default_settings=None, clock=None):
     except SystemExit as stop:
         return stop.code
     try:
-        return _run(args, env, send, default_settings, sys.stdout, clock)
+        return _run(args, env, send, default_settings, sys.stdout, clock, sleep)
     except Stop as stop:
         sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
         return stop.code

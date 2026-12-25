@@ -142,9 +142,10 @@ def _became_of_the_change(failed, link):
     return "%s, so the picture may or may not be in the document: look at it (%s)." % (ended, link)
 
 
-def put_in(session, found, document, name, link, requests_for, revision, copy_name):
+def put_in(session, found, document, name, link, requests_for, revision, copy_name, sleep):
     """Make the one change, with the picture from an address, or from its uploaded copy shared
-    only for the change. The line saying what became of the copy ("" for an address); or stop."""
+    only for the change. The line saying what became of the copy ("" for an address); or stop.
+    sleep(n) waits n seconds."""
     if found.url is not None:
         _change(session, document, name, link, requests_for(found.url), revision)
         return ""
