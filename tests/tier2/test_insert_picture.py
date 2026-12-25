@@ -578,10 +578,47 @@ def test_a_folder_shared_with_people_by_name_is_used_and_said(insert, fake):
     assert (result.code, result.err) == (0, "") and "kept and no longer shared" in result.out
 
 
-def test_a_folder_whose_sharing_this_account_may_not_see_is_used(insert, fake):
-    fake.answers[("GET", "/drive/v3/files/%s/permissions" % UPLOADS)] = (
-        403, {"error": {"code": 403, "message": "Not for you"}})
-    assert insert().code == 0
+FOLDER_SHARING = ("GET", "/drive/v3/files/%s/permissions" % UPLOADS)
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("status", [403, 404])
+def test_a_folder_whose_sharing_this_account_may_not_see_is_used_and_said(insert, fake, status):
+    fake.answers[FOLDER_SHARING] = (status, {"error": {"code": status, "message": "Not for you"}})
+    result = insert()
+    assert result.code == 0
+    assert "how the upload folder is shared could not be seen" in result.err
+    assert "look at it once" in result.err and fake.link(UPLOADS) in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("answer", [
+    (503, {"error": {"code": 503, "message": "Try later"}}),
+    (429, {"error": {"code": 429, "message": "Too often"}}), (200, {"no": "list"})])
+def test_a_look_at_the_folders_sharing_that_fails_stops_before_the_upload(insert, fake, answer):
+    fake.answers[FOLDER_SHARING] = answer
+    result = insert()
+    assert result.code == 4 and fake.writes() == [] and result.out == ""
+    assert "looking up the folder" in result.err and "Nothing was changed" in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("answer_lost", [False, True])
+def test_a_copy_open_to_an_organisation_through_its_folder_is_never_said_not_to_be_shared(
+        insert, fake, answer_lost):
+    fake.answers[FOLDER_SHARING] = (403, {"error": {"code": 403, "message": "Not for you"}})
+
+    def shared(call):
+        fake.files["upload-1"]["permissions"].append({"id": "from-the-folder", "type": "domain"})
+        status, answer = fake._answer(call)
+        return (504, b"") if answer_lost else (status, json.dumps(answer).encode())
+
+    fake.instead[SHARE] = shared
+    result = insert()
+    assert result.code == 4 and "not shared" not in result.err
+    assert "open to a whole organisation" in result.err and fake.link("upload-1") in result.err
+    assert [each["type"] for each in fake.files["upload-1"]["permissions"]] == ["domain"]
+    assert insert.slept == []
 
 
 def test_only_the_sharing_with_anyone_is_taken_back_when_its_id_is_not_known(insert, fake):
