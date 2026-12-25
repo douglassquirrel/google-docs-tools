@@ -286,10 +286,16 @@ def _picture_runner(module, fake, env, tmp_path, capsys, first):
             clock=lambda: datetime(2026, 11, 2, 21, 50, tzinfo=timezone.utc),
             sleep=run.slept.append)
         captured = capsys.readouterr()
+        lines = captured.err.splitlines(keepends=True)
+        aside = [line for line in lines if ": sharing the uploaded copy" in line
+                 or ": told to stop: " in line]
+        result = Result(code, captured.out, "".join(line for line in lines if line not in aside))
+        result.sharing = "".join(line for line in aside if ": sharing" in line)
+        result.told = "".join(line for line in aside if ": told" in line)
         for secret in SECRETS:
             assert secret not in captured.out and secret not in captured.err
         assert "Traceback" not in captured.err
-        return Result(code, captured.out, captured.err)
+        return result
 
     def document(paragraphs):
         fake.add_document(DOC_ID, DOC_NAME, ["root"], paragraphs)
@@ -579,7 +585,8 @@ def outside():
         pytest.fail("ended by signal %d, saying nothing" % number)
 
     before = {each: signal.signal(each, untaken)
-              for each in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
+              for each in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT,
+                           signal.SIGTSTP)}
 
     def sent(number, then=None):
         def instead(call):
