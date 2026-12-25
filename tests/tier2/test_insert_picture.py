@@ -283,7 +283,6 @@ def test_google_out_of_reach_at_each_early_step_is_exit_4_naming_the_step(
     assert result.code == 4 and told in result.err and "Nothing was changed" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("after,told", [
     (3, "looking up the folder"), (4, "reading the document"),
     (5, "may or may not have been uploaded"),
@@ -295,7 +294,6 @@ def test_google_out_of_reach_at_each_later_step_is_exit_4_saying_what_may_have_h
     assert result.code == 4 and told in result.err and result.out == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_google_out_of_reach_while_unsharing_is_loud(insert, fake):
     fake.unreachable_after = 8
     result = insert()
@@ -387,7 +385,6 @@ def test_a_change_that_breaks_is_unshared_and_told_in_plain_words(insert, fake):
     assert "may or may not be in the document" in result.err and "kept, not shared" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number,code", ENDINGS)
 def test_a_run_stopped_during_the_change_takes_the_sharing_back_at_once(
         insert, fake, outside, number, code):
@@ -401,7 +398,6 @@ def test_a_run_stopped_during_the_change_takes_the_sharing_back_at_once(
     assert "kept, not shared: %s" % UPLOADED in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number,code", ENDINGS)
 def test_a_run_stopped_while_the_sharing_is_asked_for_waits_for_its_id_and_takes_it_back(
         insert, fake, outside, number, code):
@@ -415,7 +411,6 @@ def test_a_run_stopped_while_the_sharing_is_asked_for_waits_for_its_id_and_takes
     assert "kept, not shared: %s" % UPLOADED in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("number,code", ENDINGS)
 def test_a_run_stopped_while_the_sharing_is_taken_back_takes_it_back_and_then_stops(
         insert, fake, outside, number, code):
@@ -456,7 +451,6 @@ LOST = [(google.Unreachable("timed out"), "could not be reached"),
         ((408, b'{"error": {"message": "Too slow"}}'), "Too slow")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("outcome,told", LOST)
 def test_a_sharing_whose_answer_is_lost_is_looked_for_and_taken_back(
         insert, fake, outcome, told):
@@ -469,7 +463,6 @@ def test_a_sharing_whose_answer_is_lost_is_looked_for_and_taken_back(
     assert "kept, not shared: %s" % UPLOADED in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_whose_answer_is_lost_and_that_is_not_seen_is_never_said_not_to_be_there(
         insert, fake):
     fake.answers[SHARE] = (503, {"error": {"code": 503, "message": "Try later"}})
@@ -481,7 +474,6 @@ def test_a_sharing_whose_answer_is_lost_and_that_is_not_seen_is_never_said_not_t
     assert fake.writes() == [UPLOAD, SHARE] and _last(fake) == LIST and insert.slept == WAITED
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("looks", [1, 2, 5])
 def test_a_sharing_google_makes_after_the_first_look_is_seen_and_taken_back(insert, fake, looks):
     asked = []
@@ -503,7 +495,6 @@ def test_a_sharing_google_makes_after_the_first_look_is_seen_and_taken_back(inse
     assert insert.slept == WAITED[:looks] and fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_still_listed_after_it_was_taken_back_is_taken_back_again(insert, fake):
     looks = []
 
@@ -518,7 +509,6 @@ def test_a_sharing_still_listed_after_it_was_taken_back_is_taken_back_again(inse
     assert fake.writes().count(UNSHARE) == 2
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_taken_back_that_cannot_be_seen_to_be_gone_is_told_as_that(insert, fake):
     fake.answers[LIST] = (503, {"error": {"code": 503, "message": "Try later"}})
     result = insert()
@@ -528,7 +518,6 @@ def test_a_sharing_taken_back_that_cannot_be_seen_to_be_gone_is_told_as_that(ins
     assert "The picture is in the document" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("moment", [SHARE, CHANGE, UNSHARE])
 def test_ctrl_z_does_not_halt_a_run_while_the_copy_is_shared(insert, fake, outside, moment):
     fake.instead[moment] = outside(signal.SIGTSTP, then=fake)
@@ -537,7 +526,6 @@ def test_ctrl_z_does_not_halt_a_run_while_the_copy_is_shared(insert, fake, outsi
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_the_copy_is_named_before_it_is_shared(insert, fake):
     said = []
     fake.instead[SHARE] = lambda call: (said.append(sys.stderr.getvalue()), fake.instead.pop(SHARE),
@@ -552,7 +540,6 @@ def test_the_copy_is_named_before_it_is_shared(insert, fake):
     assert said == [result.sharing]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("moment", [SHARE, CHANGE, UNSHARE])
 def test_a_stop_is_answered_at_once_with_what_is_done_first(insert, fake, outside, moment):
     fake.instead[moment] = outside(signal.SIGINT, then=None if moment is CHANGE else fake)
@@ -561,7 +548,6 @@ def test_a_stop_is_answered_at_once_with_what_is_done_first(insert, fake, outsid
                            "take a minute or two if Google is slow.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("moment", [SHARE, CHANGE])
 def test_a_window_that_is_gone_does_not_keep_the_sharing_from_being_taken_back(
         insert, fake, outside, monkeypatch, moment):
@@ -577,7 +563,6 @@ def test_a_window_that_is_gone_does_not_keep_the_sharing_from_being_taken_back(
     assert fake.files["upload-1"]["permissions"] == [] and _last(fake) == LIST
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("kind", ["anyone", "domain"])
 def test_a_folder_that_is_itself_open_is_refused_before_anything_is_uploaded(insert, fake, kind):
     fake.files[UPLOADS]["permissions"].append({"id": "open", "type": kind, "role": "reader"})
@@ -654,7 +639,6 @@ def test_a_sharing_taken_back_whose_answer_is_lost_is_found_gone_at_the_next_try
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_that_cannot_be_taken_back_is_loud_after_six_tries(insert, fake):
     fake.unshare_refused = True
     result = insert()
@@ -715,7 +699,6 @@ def test_an_answer_to_the_change_cut_short_is_exit_4_and_the_copy_unshared(
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_google_out_of_reach_from_the_sharing_on_is_loud(insert, fake):
     fake.unreachable_after = 6
     result = insert()

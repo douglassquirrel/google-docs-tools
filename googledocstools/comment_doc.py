@@ -27,6 +27,7 @@ from googledocstools.cli import (
     settings_file,
     sign_in,
     the_document,
+    unanswered,
 )
 from googledocstools.document import find
 
@@ -178,8 +179,7 @@ def _run(args, env, send, default_settings, out, progress):
         made = session.add_comment(args.document, text, args.on if args.quote else None)
     except google.Unreachable as error:
         if after is None:
-            raise Stop(GOOGLE, "Google could not be reached while adding the comment: %s. %s"
-                       % (error, progress.standing))
+            raise unanswered(progress, error)
         raise Stop(GOOGLE, "Google could not be reached while %s: %s.%s"
                    % (progress.step, error, after))
     except google.Answered as error:

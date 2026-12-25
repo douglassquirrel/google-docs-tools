@@ -28,13 +28,18 @@ UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 DOCS = "https://docs.googleapis.com/v1"
 DOC_TYPE = "application/vnd.google-apps.document"
 FOLDER_TYPE = "application/vnd.google-apps.folder"
+GAVE_UP = (408, 499)  # answers that say only that somebody stopped waiting
 
 Tab = namedtuple("Tab", "id title")
 
 
 class Unreachable(Exception):
-    """Google could not be reached, did not answer in time, or answered a write without saying
-    whether it was done: what was asked may or may not have been done."""
+    """Google could not be reached, or did not answer in time: what was asked may or may not have been
+    done."""
+
+
+class Unsaid(Unreachable):
+    """Google answered a write without saying whether it was done: it may or may not have been."""
 
 
 class Answered(Exception):
@@ -166,10 +171,9 @@ class Google:
         if status == 200 and isinstance(answer, dict):
             return answer
         message = "an answer that is not JSON" if status == 200 else _message(answer)
-        refused = 400 <= status < 500 and status != 408  # 408: Google gave up waiting
+        refused = 400 <= status < 500 and status not in GAVE_UP
         if method != "GET" and not refused:
-            raise Unreachable("its answer, %d (%s), does not say whether it was done"
-                              % (status, message.rstrip(".")))
+            raise Unsaid("%d (%s)" % (status, message.rstrip(".")))
         raise Answered(status, message)
 
     def describe(self, file_id):

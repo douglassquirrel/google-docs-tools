@@ -20,6 +20,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    unanswered,
     writable,
 )
 from googledocstools.edit_list import EditsError, parse_edits
@@ -101,8 +102,7 @@ def _change(session, args, described, located, progress):
         session.change_document(args.document, requests(located), described.get("revisionId"),
                                 suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
-                   % (error, progress.standing))
+        raise unanswered(progress, error)
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while edit-doc was reading it, so nothing "

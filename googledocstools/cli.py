@@ -1,6 +1,7 @@
 """What every command shares: the exit codes, stopping with a message, reading secrets, finding
 a document by its id. From online-publishing-tools' cli.py (1 November 2026), without the weekly email."""
 import argparse
+import contextlib
 import math
 import os
 import re
@@ -92,13 +93,26 @@ def settings_file(args, default_settings):
         raise Stop(USAGE, str(error))
 
 
+def tell(text):
+    """Write to standard error, whatever has become of it: a window that is gone must not end a run
+    that still has something to put right."""
+    with contextlib.suppress(OSError, ValueError, RuntimeError):
+        sys.stderr.write(text)
+        sys.stderr.flush()
+
+
 class Progress:
     """How far a run has come, for what is said if it cannot go on, is stopped or breaks."""
 
+    command = None  # its name
     step = "signing in"
     made = None  # once the change is in the document, how: "made" or "suggested"
     standing = "Nothing was changed."  # what is known of what this run writes
     stopped = None  # what is said if the run is stopped, where it is not the step and the standing
+
+    def say(self, text):
+        """One line on standard error while the run goes on."""
+        tell("%s: %s\n" % (self.command, text))
 
     def writing(self, step, standing):
         """A write is about to be asked for: what will be known if no answer to it comes."""
@@ -126,28 +140,51 @@ def run(command, parser, argv, go):
     except SystemExit as stop:
         return stop.code
     progress = Progress()
-    try:
-        with held() as stops:
-            stops.heed()
-            return go(args, progress)
-    except Stop as stop:
-        code, told = stop.code, stop.message
-    except (KeyboardInterrupt, ToldToStop) as stop:
-        code = getattr(stop, "exit_code", 130)
-        told = progress.stopped or "stopped while %s. %s" % (progress.step, progress.standing)
-    except Exception as fault:  # noqa: BLE001 (the last place where it can be told in words)
-        code = UNEXPECTED
-        told = "ended while %s on a fault this command does not expect (%r, %s). %s" % (
-            progress.step, fault, _where(fault), progress.standing)
-    sys.stderr.write("%s: %s\n" % (command, told))
+    progress.command = command
+    with held() as stops:
+        code, told = _ended(stops, progress, lambda: go(args, progress))
+        if told:
+            tell("%s: %s\n" % (command, told))
     return code
+
+
+def _ended(stops, progress, go):
+    """Run go() for its exit code; what is to be told if anything else ended it: (code, words)."""
+    try:
+        try:
+            stops.heed()
+            return go(), None
+        finally:
+            stops.hold()
+    except Stop as stop:
+        return stop.code, stop.message
+    except (KeyboardInterrupt, ToldToStop) as stop:
+        if isinstance(stop.__context__, Stop):  # it came while that was on its way here
+            return stop.__context__.code, stop.__context__.message
+        return getattr(stop, "exit_code", 130), progress.stopped or "stopped while %s. %s" % (
+            progress.step, progress.standing)
+    except Exception as fault:  # noqa: BLE001 (the last place where it can be told in words)
+        return UNEXPECTED, "ended while %s on a fault this command does not expect (%r, %s). %s" % (
+            progress.step, fault, _where(fault), progress.standing)
+
+
+def no_answer(doing, error):
+    """How a call is told of that got no answer, or none that says whether it was done."""
+    if isinstance(error, google.Unsaid):
+        return "Google did not say whether it was done, while %s: its answer was %s." % (doing, error)
+    return "Google could not be reached while %s: %s." % (doing, error)
+
+
+def unanswered(progress, error):
+    """The Stop for a write that got no answer that says whether it was done."""
+    return Stop(GOOGLE, "%s %s" % (no_answer(progress.step, error), progress.standing))
 
 
 def failed_at(progress, error):
     """The Stop for a call to Google that failed at this step, saying first, where it was made, that
     the change was: whoever does not know that makes it twice."""
     if isinstance(error, google.Unreachable):
-        told = "Google could not be reached while %s: %s." % (progress.step, error)
+        told = no_answer(progress.step, error)
     else:
         told = "Google answered with an error while %s: %s." % (progress.step, said(error))
     if progress.made:

@@ -21,6 +21,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    unanswered,
     writable,
 )
 from googledocstools.doc_format import warning
@@ -102,8 +103,7 @@ def _change(session, args, described, requests, progress):
         session.change_document(args.document, requests, described.get("revisionId"),
                                 suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
-                   % (error, progress.standing))
+        raise unanswered(progress, error)
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while set-paragraph was reading it, so "

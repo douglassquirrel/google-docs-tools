@@ -21,6 +21,7 @@ from googledocstools.cli import (
     sign_in,
     tab_read,
     the_document,
+    unanswered,
     writable,
 )
 from googledocstools.doc_format import FormatError, check, parse_format, report, warning
@@ -104,8 +105,7 @@ def _change(session, args, described, fixes, progress):
                                                 for request in fix.requests],
                                 described.get("revisionId"))
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
-                   % (error, progress.standing))
+        raise unanswered(progress, error)
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while check-doc-format was reading it, so "

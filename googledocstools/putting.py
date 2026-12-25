@@ -13,14 +13,24 @@ import unicodedata
 from collections import namedtuple
 
 from googledocstools import google
-from googledocstools.cli import GOOGLE, UNEXPECTED, USAGE, Stop, said, settings_file
+from googledocstools.cli import (
+    GOOGLE,
+    UNEXPECTED,
+    USAGE,
+    Stop,
+    no_answer,
+    said,
+    settings_file,
+    unanswered,
+)
 from googledocstools.picture_file import NotAPicture, read_picture
 from googledocstools.stopping import ToldToStop, held
 
 LONGEST = 2000  # Google takes a picture's address, or a link, of at most 2 kB
-WAITS = (1, 2, None)  # seconds after each try to take the sharing back; None: the last try
+WAITS = (1, 2, 5, 10, 20)  # seconds between the tries to take the sharing back
 FOLDER_SETTING = "UPLOAD_FOLDER_ID"
 DRIVE_PICTURE = "https://drive.google.com/uc?id=%s"
+RESTRICT = "open it in Drive, choose Share, and set General access to Restricted"
 UNSHARE = ("Open it in Drive, choose Share, and set General access to Restricted, so that only "
            "the people it was shared with by name can see it.")
 
@@ -81,13 +91,24 @@ def source(args, default_settings):
 
 
 def check_folder(session, folder):
-    """Stop unless the upload folder is a folder this account can see, not in the bin."""
+    """Stop unless the upload folder is a folder this account can see, not in the bin, and not
+    itself open to more than people by name: a file takes over the sharing of its folder."""
     found = session.describe(folder)
     if found is None or found.get("trashed") or found.get("mimeType") != google.FOLDER_TYPE:
         raise Stop(UNEXPECTED, "The upload folder %r is not a folder this account can see, or it "
                    "is in the bin. Check the folder's id (between /folders/ and the end of its "
                    "address), and that it is shared with the account the tools sign in as. "
                    "Nothing was changed." % folder)
+    try:
+        kinds = {each.get("type") for each in session.sharings(folder)}
+    except google.Answered:  # it may not see who else the folder is shared with: that is usual
+        return
+    for kind, who in (("anyone", "anyone with the link"), ("domain", "a whole organisation")):
+        if kind in kinds:
+            raise Stop(UNEXPECTED, "The upload folder %r is itself open to %s, and so would be every "
+                       "copy in it, whatever this command did. In Drive, set the folder's General "
+                       "access to Restricted, or give another folder. Nothing was changed."
+                       % (folder, who))
 
 
 def upload_name(name, clock, path):
@@ -115,8 +136,7 @@ def _change(session, document, name, link, requests, revision, progress):
     try:
         session.change_document(document, requests, revision)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while putting the picture in: %s. %s"
-                   % (error, progress.standing))
+        raise unanswered(progress, error)
     except google.Answered as error:
         if _changed_meanwhile(error):
             raise Stop(GOOGLE, "The document %r was changed by someone while this ran, so the "
@@ -127,11 +147,6 @@ def _change(session, document, name, link, requests, revision, progress):
                    "picture itself, and takes only a PNG, JPEG or GIF." % said(error))
 
 
-def _why(error):
-    """What went wrong with a call about the sharing, for the message that says so."""
-    if isinstance(error, google.Unreachable):
-        return "Google could not be reached: %s" % error
-    return str(error) if isinstance(error, google.Answered) else repr(error)
 
 
 def _upload(session, found, copy_name, progress):
@@ -142,8 +157,7 @@ def _upload(session, found, copy_name, progress):
     try:
         made = session.upload(found.folder, copy_name, found.picture.mime, found.picture.data)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while uploading the picture: %s. %s"
-                   % (error, progress.standing))
+        raise unanswered(progress, error)
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while uploading the picture: %s. "
                    "Nothing was uploaded, shared or changed." % said(error))
@@ -163,7 +177,7 @@ def _share(session, copy):
         shared = session.share_with_anyone(copy.id)
     except google.Unreachable as error:
         return None, Stop(GOOGLE, lost % (
-            "Google could not be reached while sharing the uploaded copy: %s." % error))
+            no_answer("sharing the uploaded copy", error)))
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while sharing the uploaded copy: %s. "
                    "It was not shared, and the document was not changed. The copy is kept, not "
@@ -200,23 +214,48 @@ def _change_heeding(stops, change, link):
     return None
 
 
+def _open_to_anyone(session, copy):
+    """The ids of the copy's sharings with anyone who has the link."""
+    return [each["id"] for each in session.sharings(copy.id) if each.get("type") == "anyone"]
+
+
 def _take_back(session, copy, shared, sleep):
-    """Take the sharing back, trying a few times, which does no harm. Without its id, every sharing
-    of the copy with anyone is looked for. None once it is gone; or what went wrong the last time."""
-    for wait in WAITS:
+    """Take the sharing back and see that it is gone, trying again for a while, which does no harm.
+    Without its id, a sharing with anyone is looked for as long, since Google may still be making
+    it. "" once it is seen to be gone; or else what is to be said of the copy."""
+    ids, taken, looks, failed = [shared] if shared else [], False, 0, None
+    for wait in WAITS + (None,):
         try:
-            ids = [shared] if shared else [
-                each["id"] for each in session.sharings(copy.id) if each.get("type") == "anyone"]
-            for each in ids:
-                session.unshare(copy.id, each)
-            return None
-        except (google.Unreachable, google.Answered) as error:
-            failed = error
+            ids = ids or _open_to_anyone(session, copy)
+            if ids:
+                for each in ids:
+                    session.unshare(copy.id, each)
+                taken = True
+                ids = _open_to_anyone(session, copy)
+                if not ids:
+                    return ""
+                taken, failed = False, "Google still lists it"
+            else:
+                looks += 1
+        except google.Unreachable as error:
+            failed = no_answer("taking it back", error)
+        except google.Answered as error:
+            failed = "Google answered with an error: %s" % said(error)
         except Exception as error:  # noqa: BLE001 (told, as whatever else leaves the copy shared)
-            return error
-        if wait:
+            failed = repr(error)
+            break
+        if wait is not None:
             sleep(wait)
-    return failed
+    if taken:
+        return ("The sharing of the uploaded copy %s was taken back, but it could not be seen to be "
+                "gone (%s). Look at it: %s. %s" % (copy.kept, failed, copy.link, UNSHARE))
+    if looks and not ids:
+        return ("No sharing of the uploaded copy %s with anyone was found in %d looks over %d "
+                "seconds, but Google may still be making it. Look at it once more in a minute: %s. %s"
+                % (copy.kept, looks, sum(WAITS), copy.link, UNSHARE))
+    return ("STILL SHARED: as far as is known, the uploaded copy %s is still shared with anyone who "
+            "has the link (%s), because taking the sharing back failed: %s. %s"
+            % (copy.kept, copy.link, failed.rstrip("."), UNSHARE))
 
 
 def put_in(session, found, document, name, link, requests_for, revision, copy_name, sleep,
@@ -228,21 +267,27 @@ def put_in(session, found, document, name, link, requests_for, revision, copy_na
         _change(session, document, name, link, requests_for(found.url), revision, progress)
         return ""
     copy = _upload(session, found, copy_name, progress)
+    progress.say("sharing the uploaded copy %s (%s) with anyone who has the link while the picture "
+                 "goes in. If this run is killed, take that back by hand: %s."
+                 % (copy.kept, copy.link, RESTRICT))
     # From before the sharing is asked for until it is taken back, nothing ends the run but where
     # it is heeded, and there what ended it is kept until the sharing is gone.
-    with held() as stops:
+    with held(on_stop=lambda: progress.say(
+            "told to stop: taking the sharing back first, which can take a minute or two if Google "
+            "is slow."), no_halt=True) as stops:
         shared, failed = _share(session, copy)
         if failed is None:
             failed = _change_heeding(stops, lambda: _change(
                 session, document, name, link, requests_for(DRIVE_PICTURE % copy.id), revision,
                 progress), link)
         left = _take_back(session, copy, shared, sleep)
-    if left is not None:
-        raise Stop(GOOGLE, "STILL SHARED: as far as is known, the uploaded copy %s is still shared "
-                   "with anyone who has the link (%s), because taking the sharing back failed: %s. "
-                   "%s %s" % (copy.kept, copy.link, _why(left), UNSHARE,
-                              failed.message if failed else "The picture is in the document."))
+        if failed is None and stops.unheeded():
+            failed = Stop(stops.unheeded(), "The picture is in the document; this was told to stop "
+                          "after that.")
+    became = failed.message if failed else "The picture is in the document."
+    if left:
+        raise Stop(GOOGLE, "%s %s" % (left, became))
     if failed is None:
         return "Uploaded copy: %s, kept and no longer shared: %s\n" % (copy.kept, copy.link)
     raise Stop(failed.code, "%s The uploaded copy is kept, not shared: %s (%s)." % (
-        failed.message, copy.kept, copy.link))
+        became, copy.kept, copy.link))

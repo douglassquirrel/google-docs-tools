@@ -112,7 +112,6 @@ def test_a_change_made_that_cannot_be_checked_is_said_first_to_have_been_made(
     assert "Do not run this again before you have looked at the document" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("write", WRITES, ids=NAMES, indirect=True)
 def test_google_that_answered_is_not_said_to_be_out_of_reach(write, fake):
     run, call = write

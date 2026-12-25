@@ -271,7 +271,6 @@ def test_unshare_deletes_that_one_sharing_and_takes_googles_empty_answer(fake):
 
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status,body", [(500, b""), (503, b"<html>"), (408, b""), (499, b""), (302, b""),
                                          (200, b"not JSON"), (200, b"[]")])
 def test_a_write_whose_answer_does_not_say_whether_it_was_done_is_not_a_refusal(

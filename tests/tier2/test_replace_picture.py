@@ -170,7 +170,7 @@ def test_sharing_that_cannot_be_taken_back_fails_the_run_loudly(replace, fake):
 
 @pytest.mark.parametrize("after,step", [
     (0, "signing in"), (1, "looking up the document"), (2, "looking up the folder"),
-    (3, "reading the document")])
+    (3, "looking up the folder"), (4, "reading the document")])
 def test_google_out_of_reach_before_any_write_is_exit_4(replace, fake, after, step):
     fake.unreachable_after = after
     result = replace()

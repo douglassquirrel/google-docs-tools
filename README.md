@@ -343,17 +343,23 @@ changed the document since it was read.
 it can fetch, and will not fetch a Drive file that is not shared. So the file is uploaded into the
 folder, named `picture for <document>, <time> UTC, <file name>`; that one copy is shared "anyone
 with the link can view" for the one change to the document; and the sharing is taken back straight
-after, however that change ends: made, refused, stopped by a fault, or stopped by you or by the Mac:
-Ctrl-C, `kill`, a time limit, or the Terminal window closed. A stop that comes while Google is being
-asked to share the copy, or while the sharing is being taken back, waits for that to be over: at most
-the `--timeout` of each call. Where Google's answer to the sharing is lost, the copy's sharings are
-looked up and the one with anyone is taken back, and the document is not changed. Taking back is tried
-three times. The document keeps its own copy of the picture, so it stays after the sharing is gone.
-The uploaded copy stays in the folder, not shared, and the run prints its link. If the sharing cannot
-be taken back, the run fails with exit 4 and a message starting `STILL SHARED` that names the copy:
-open it in Drive, choose Share, and set General access to Restricted. Two things nothing here can
-help: `kill -9`, and a Mac that stops, while the copy is shared. After either, look at the copy's
-sharing in the folder yourself.
+after and seen to be gone, however that change ends: made, refused, stopped by a fault, or stopped by
+you or by the Mac: Ctrl-C, Ctrl-\, `kill`, a time limit, or the Terminal window closed. (Ctrl-Z does
+nothing in those seconds.) Just before the sharing, one line on standard error names the copy and its
+link. A stop is answered at once with a line that says that the sharing is taken back first; that can
+take a minute or two if Google is slow. Taking back is tried six times over 38 seconds. Where Google's
+answer to the sharing is lost, the document is not changed, and the copy's sharings are looked at as
+often: one with anyone is taken back, and if none is seen the message says to look once more, since
+Google may still be making it. The document keeps its own copy of the picture, so it stays after the
+sharing is gone. The uploaded copy stays in the folder, not shared, and the run prints its link. If
+the sharing cannot be taken back, the run fails with exit 4 and a message starting `STILL SHARED` that
+names the copy: open it in Drive, choose Share, and set General access to Restricted. Two things
+nothing here can help: `kill -9`, and a Mac that stops, while the copy is shared. After either, look at
+the copy that the line before the sharing names.
+
+A copy takes over the sharing of the folder it is in: people the folder is shared with by name can see
+it. A folder that is itself open to anyone with the link, or to a whole organisation, is refused (exit
+5, nothing uploaded), where the account may see how the folder is shared.
 
 ### `replace-picture`: a new picture in place of an old one
 
@@ -796,8 +802,8 @@ words not straight after them.
 |---|---|
 | 0 | Done (or, with `--dry-run`, checked). For `watch-doc`, the look worked, whether or not anything is new: the summary line says which. |
 | 6 | `watch-doc --wait`: nothing new in `--for` seconds. |
-| 129, 130, 143 | Stopped: the Terminal window closed, Ctrl-C, or told to stop (`kill`, a time limit). The message says at which step, and whether a change may have been made. `watch-doc`: the snapshot of its last look is kept. |
-| 129, 130, 143, for the picture commands | Also: the uploaded copy is not shared. |
+| 129, 130, 131, 143 | Stopped: the Terminal window closed, Ctrl-C, Ctrl-\, or told to stop (`kill`, a time limit). The message says at which step, and whether a change may have been made. `watch-doc`: the snapshot of its last look is kept. |
+| 129, 130, 131, 143, for the picture commands | Also: the uploaded copy is not shared. |
 | 1 | `check-typography`: something to fix. `check-doc-format`: something does not match the format (after the fix, with `--fix`). |
 | 2, for `edit-doc`, `set-text`, `check-doc-format` and `set-paragraph` | Also: an edits file, list or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
 | 2, for `insert-paragraphs` | Also: a content file that cannot be read, is not UTF-8, or has faults (each named with its line), or holds the words of `--after` or `--before`; neither of those given, or words empty or with a line break. Nothing is contacted. |
@@ -1016,8 +1022,10 @@ are still to come.
 - 25 December 2026: `insert-picture` and `replace-picture`, with a picture from a file, take the copy's
   sharing back also when the run is ended by `kill`, a time limit or a closed window, when it is
   stopped while the sharing is being asked for, and when Google's answer to the sharing is lost; they try
-  three times. Before, each of these could leave the copy open to anyone with the link, the first three
-  with no word said. A stop now ends in a plain message and exit 129, 130 or 143, not a traceback.
+  for 38 seconds. Before, each of these could leave the copy open to anyone with the link, the first three
+  with no word said. A stop now ends in a plain message and exit 129, 130, 131 or 143, not a traceback.
+  They also print a line on standard error just before the sharing, look afterwards that it is gone, and
+  refuse an upload folder that is itself open to anyone with the link.
 - 25 December 2026: every command that writes says "nothing was changed" only where Google refused the
   change. Before, it said so too where Google's answer did not tell (a 5xx, or one that could not be
   read), and a change that had been made could be made again. It now says "may or may not", with exit 4 as

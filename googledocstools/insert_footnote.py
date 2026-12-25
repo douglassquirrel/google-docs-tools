@@ -18,12 +18,14 @@ from googledocstools.cli import (
     Stop,
     document_id,
     failed_at,
+    no_answer,
     run,
     said,
     seconds,
     secrets,
     sign_in,
     the_document,
+    unanswered,
     writable,
 )
 from googledocstools.footnotes import (
@@ -129,8 +131,7 @@ def _first(session, args, described, mark, progress):
         answer = session.change_document(args.document, mark_requests(mark),
                                          described.get("revisionId"), suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while making the footnote's mark: %s. %s"
-                   % (error, progress.standing))
+        raise unanswered(progress, error)
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while insert-footnote was reading it, so "
@@ -175,8 +176,8 @@ def _run(args, env, send, out, progress):
             session.change_document(args.document, text_requests(note_id, spans), revision,
                                     suggest=not args.direct)
         except google.Unreachable as error:
-            _empty(where, done, "The footnote's mark was %s, but Google could not be reached "
-                   "while putting in its text: %s." % (done, error), may=True)
+            _empty(where, done, "The footnote's mark was %s. %s" % (
+                done, no_answer(progress.step, error)), may=True)
         except google.Answered as error:
             _empty(where, done, "The footnote's mark was %s, but its text could not be put in: "
                    "Google answered with an error: %s." % (done, said(error)))
