@@ -69,7 +69,6 @@ def test_a_command_that_reads_says_which_tab_it_read_and_of_how_many(run, fake, 
         'only the first tab of the document\'s 3, "Draft one", was read.\n')
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("run", READS, ids=[name for name, _ in READS], indirect=True)
 @pytest.mark.parametrize("tabs,named,told", [
     (TABS, "t.abc", 'names the tab "Draft two"'),

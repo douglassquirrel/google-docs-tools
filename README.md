@@ -157,7 +157,8 @@ or its whole address.
 
 **A document with tabs.** Every command works in the document's first tab alone. With more than one
 tab, a command that writes refuses (exit 5, nothing changed) unless the address given names the first
-one, as `…/edit?tab=t.0` does; the message gives that address. A command that only reads does so, and
+one, as `…/edit?tab=t.0` does; the message gives that address. A command that only reads refuses (exit 5)
+an address that names another tab, or one that is gone; where the address names none it reads the first, and
 says on standard error which tab it read, and of how many: `count-doc: only the first tab of the
 document's 3, "Draft one", was read.` Comments are the whole document's.
 
@@ -825,6 +826,7 @@ words not straight after them.
 | 3 | Cannot sign in to Google: a secret is not set or empty, or Google refused the stored token (run `google-sign-in` again). |
 | 4 | Google could not be reached, or answered with an error; the message names the step and Google's own words. Where Google refused a change, it says that nothing was changed; where its answer does not say (none came, it could not be read, or it was a fault of Google's own), that the change may or may not have been made; where the change was made and only the check after it failed, that first. For the picture commands, also a picture Google could not fetch, a document changed by someone while the command ran (run it again), or a sharing that could not be taken back (`STILL SHARED`, see above). |
 | 4, for `edit-doc`, `insert-paragraphs`, `check-doc-format`, `set-paragraph` and `set-text` | Also the document changed while the command read it (nothing was changed; run it again), or Google went out of reach while the change was being made (the message says it may or may not have been made, and how to look). |
+| 5, for every command that reads a document | Also an address that names another tab than the first, or one that is not there. |
 | 5, for every command that changes a document | Also a document with more than one tab whose address does not name the first, or an address naming a tab that is not there; and a document of which Google gives no revision, which it gives only to an account that may edit it. Nothing was changed. `comment-doc --add` needs no revision. |
 | 4, for `insert-footnote` | Also the document changed while it read it (nothing was changed); or the mark was made but its text could not be put in, or Google did not say which footnote it made: the message says the document holds an empty footnote mark (or may, if Google went out of reach), after which words, and what to do. |
 | 5, for `insert-footnote` | Also `--after`'s words not in the document exactly once or touching a pending suggestion, or `--remove`'s words not straight after them (nothing was changed); or the footnote not in the document as asked afterwards. |
@@ -1047,7 +1049,8 @@ lists are still to come.
   change was made" (or "suggested").
 - 25 December 2026: a document with tabs. Before, every command worked in the first tab without a word,
   also when given the address of another. Now one that writes refuses unless the address names the first
-  tab, and one that reads says on standard error which tab it read.
+  tab. One that reads refuses the address of another tab, and says on standard error which tab it read where
+  the address names none.
 - 25 December 2026: `insert-paragraphs` no longer says that its paragraphs are "NOT in the document" when
   they are, after a paragraph that holds a footnote mark or a chip, and beside a heading that the
   document's table of contents lists. If it told you so before, look before you put them in again.

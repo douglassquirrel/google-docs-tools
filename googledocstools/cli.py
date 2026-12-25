@@ -229,11 +229,11 @@ def _named_tab(described, document):
     return '"%s"' % titles[document.tab] if document.tab in titles else None
 
 
-def in_first_tab(described, document):
-    """Stop unless a command that writes may work in the document's first tab, the only one that
-    these commands see: it is the only one, or the one the address names."""
+def in_first_tab(described, document, unnamed=False):
+    """Stop unless a command may work in the document's first tab, the only one that these commands
+    see: it is the only one, or the one the address names; or, with unnamed, the address names none."""
     tabs = described["tabs"]
-    if document.tab == tabs[0].id or (document.tab is None and len(tabs) == 1):
+    if document.tab == tabs[0].id or (document.tab is None and (unnamed or len(tabs) == 1)):
         return
     named = _named_tab(described, document)
     if document.tab is None:
@@ -262,19 +262,13 @@ def writable(described, document):
 
 def tab_read(command, described, document):
     """The line for standard error saying which tab a command that only reads has read; "" for a
-    document with one."""
+    document with one. Stop if the address names another: what was found would be taken for that
+    tab's."""
+    in_first_tab(described, document, unnamed=True)
     tabs = described["tabs"]
-    if len(tabs) == 1:
-        return ""
-    named = _named_tab(described, document)
-    if document.tab in (None, tabs[0].id):
-        instead = ""
-    elif named is None:
-        instead = ", and not %s, which the address names and is not there" % document.tab
-    else:
-        instead = ", and not %s, which the address names" % named
-    return '%s: only the first tab of the document'"'"'s %d, "%s", was read%s.\n' % (
-        command, len(tabs), tabs[0].title, instead)
+    return "" if len(tabs) == 1 else (
+        '%s: only the first tab of the document\'s %d, "%s", was read.\n'
+        % (command, len(tabs), tabs[0].title))
 
 
 def said(error):
