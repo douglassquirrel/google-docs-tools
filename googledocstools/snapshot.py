@@ -135,19 +135,28 @@ def newly(before, now):
 
 
 FIRST_LINE = "google-docs-tools snapshot 1"
-Snapshot = namedtuple("Snapshot", "document taken notes comments text")
+# also: what details.kept() gives; None in a snapshot from before 25 December 2026, which kept none.
+Snapshot = namedtuple("Snapshot", "document taken notes comments text also", defaults=(None,))
+ALSO = {"suggestions", "footnotes", "pictures", "said"}
 
 
 def make(taken):
     """The text of a snapshot file: its first line, what was seen as a line of JSON, the text."""
     seen = {"document": taken.document, "taken": taken.taken,
             "notes": [list(note) for note in taken.notes], "comments": taken.comments}
+    if taken.also is not None:
+        seen["also"] = taken.also
     return "%s\n%s\n%s" % (FIRST_LINE, json.dumps(seen, ensure_ascii=False), taken.text)
 
 
 def _is_state(state):
     return isinstance(state, dict) and isinstance(state.get("resolved"), bool) and isinstance(
         state.get("replies"), list)
+
+
+def _is_also(also):
+    return also is None or (isinstance(also, dict) and set(also) == ALSO and all(
+        isinstance(held, dict) for held in also.values()))
 
 
 def _is_note(note):
@@ -164,10 +173,11 @@ def read(file_text):
             and isinstance(seen.get("taken"), str) and isinstance(seen.get("notes"), list)
             and all(_is_note(note) for note in seen["notes"])
             and isinstance(seen.get("comments"), dict)
-            and all(_is_state(state) for state in seen["comments"].values())):
+            and all(_is_state(state) for state in seen["comments"].values())
+            and _is_also(seen.get("also"))):
         raise ValueError("it is not a snapshot made by this command")
     return Snapshot(seen["document"], seen["taken"], [tuple(note) for note in seen["notes"]],
-                    seen["comments"], text)
+                    seen["comments"], text, seen.get("also"))
 
 
 def comment_state(found):
@@ -224,13 +234,14 @@ def _kinds(changed, new_notes, notes_gone, compared):
             (compared.reopened, "comment reopened", "comments reopened"))
 
 
-def anything_new(changed, new_notes, notes_gone, compared):
-    """Whether a look found anything its summary counts."""
-    return any(count for count, _, _ in _kinds(changed, new_notes, notes_gone, compared))
+def anything_new(changed, new_notes, notes_gone, compared, more=()):
+    """Whether a look found anything its summary counts; more is as _kinds() gives them."""
+    return any(count for count, _, _ in (*_kinds(changed, new_notes, notes_gone, compared), *more))
 
 
-def summary(now, changed, new_notes, notes_gone, compared):
+def summary(now, changed, new_notes, notes_gone, compared, more=()):
     """The first line of a look: its time, and how much of each kind is new; or nothing new."""
     new = [_counted(count, one, several)
-           for count, one, several in _kinds(changed, new_notes, notes_gone, compared) if count]
+           for count, one, several in (*_kinds(changed, new_notes, notes_gone, compared), *more)
+           if count]
     return "%s: %s" % (now, ", ".join(new) or "nothing new")

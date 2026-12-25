@@ -245,9 +245,15 @@ With a snapshot it compares and prints only what changed, in these parts, each l
   what is the same on each side; one added or removed is shown whole. The text is compared as
   `read-doc` prints it with no flags, so bold, italic, a link, a heading's level and a list mark
   count as changes.
+- `== Suggestions ==`: each insertion or deletion newly suggested, or whose words changed, and each no
+  longer pending (accepted or refused), with its words and the start of its paragraph. The text under
+  `== Changed ==` holds suggested words and struck ones alike, so a suggested insertion shows there too.
+- `== Footnotes ==`: each footnote whose text changed, word by word, and each new or gone, after the
+  words before its mark.
+- `== Pictures ==`: each picture new or gone; one replaced is one of each.
 - `== New notes ==` and `== Notes gone ==`: the note, and the words around it.
 - `== Comments ==`: each new comment and reply (who, when, what it is on if known, its text), and
-  each comment resolved or reopened.
+  each comment resolved or reopened, edited (word by word) or deleted, and each reply edited or deleted.
 
 | Flag | Meaning |
 |---|---|
@@ -259,7 +265,10 @@ With a snapshot it compares and prints only what changed, in these parts, each l
 | `--settings FILE` | The settings file. Without it, `~/.google-docs-tools.conf` if it exists. |
 | `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
 
-The snapshot holds the document's text, so it is written readable by its owner alone. It is written
+A snapshot made before 25 December 2026 holds no suggestions, footnotes, pictures or words of comments: the
+first look after it says so, and changes to those are told from then on.
+
+The snapshot holds the document's text and its comments' words, so it is written readable by its owner alone. It is written
 beside FILE and moved into place after the look is printed, so a failure leaves the old one, and is
 saved on every run that gets that far, whether or not anything was new.
 
@@ -277,7 +286,7 @@ A look that fails ends it at once, as a run without `--wait` does (exit 4, or 2,
 tries again by itself. Stopped while it waits (the session stops it, or Ctrl-C), it says so on
 standard error and exits 143 (or 130), leaving the snapshot of its last look whole and nothing
 beside it. `--every` and `--for` without `--wait`, `--every` under 60, or `--every` over `--for` are
-exit 2. A highlight added on its own is not seen, so it does not end the wait. Run it as a
+exit 2. A highlight or another change of look alone is not seen, so it does not end the wait. Run it as a
 background command, for example from a Claude Code session:
 
 ```bash
@@ -894,7 +903,7 @@ an address; each uploaded copy was left shared with its owner alone. On 25 Decem
 `replace-picture` was stopped by Ctrl-C, TERM and a closed window's signal while the copy was being
 shared, while the picture went in and while the sharing was taken back, and by a TERM to the command
 that ran it: each time the copy was left shared with its owner alone. The same day, with the copy's
-sharings listed at Google after each: Google's answer to the sharing thrown away, Ctrl-\\, Ctrl-Z, a
+sharings listed at Google after each: Google's answer to the sharing thrown away, `Ctrl-\`, Ctrl-Z, a
 terminal really closed, and the network cut for ten seconds: the copy its owner's alone each time. With
 the network cut for a minute, `STILL SHARED` with the link, exit 4, as it was. A real `--add` and real
 lists are still to come.
@@ -913,8 +922,8 @@ lists are still to come.
   (seen 27 November 2026). `insert-footnote` checks its footnote as with suggestions accepted.
 - A numbered list is written in figures whatever the document shows: an item shown as `b.` or
   `ii.` comes out as `2. `. A numbered heading has its number first (`1. ## Heading`).
-- `watch-doc` does not see a highlight, an underline, a font or a picture changing, a comment
-  edited or a comment deleted. It does not retry; if Google fails, run it again. It keeps no history:
+- `watch-doc` does not see a change of look alone (a highlight, an underline, a font, a picture's size),
+  nor a header, a footer or any tab but the first. It does not retry; if Google fails, run it again. It keeps no history:
   each look is compared with the one before.
 - A comment goes on words that are in the document exactly once, within one paragraph; Google
   shows it under All comments rather than anchored on the words.
@@ -1046,6 +1055,11 @@ lists are still to come.
   a fault nobody foresaw, says so in plain words, with what is known of the document. Before, most ended in a
   traceback, also partway through a write: `insert-footnote`, stopped between its two changes, left an empty
   footnote mark and did not say so.
+- 25 December 2026: `watch-doc` also tells of suggestions made, accepted or refused, a footnote's text,
+  pictures put in, taken out or replaced, and comments and replies edited or deleted, in parts of their own
+  (`== Suggestions ==`, `== Footnotes ==`, `== Pictures ==`) and in the summary line. Before, it said
+  "nothing new" of these. The first look after a snapshot from before says that it did not hold them. A
+  snapshot made from now on is not for an older copy of this command.
 
 ## Contributing
 

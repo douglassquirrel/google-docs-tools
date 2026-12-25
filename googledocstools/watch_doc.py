@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from googledocstools import comments, google, snapshot
+from googledocstools import comments, details, google, snapshot
 from googledocstools.cli import (
     GOOGLE,
     OK,
@@ -87,7 +87,8 @@ def _parser():
         "nothing new. With no snapshot yet it makes one and prints the notes, how many "
         "placeholders there are and how many comments are open. Otherwise what is new follows, "
         "in parts, each left out when it is empty: == Changed == (each paragraph changed, added "
-        "or removed, and where), == New notes ==, == Notes gone ==, == Comments ==. The text is "
+        "or removed, and where), == Suggestions ==, == Footnotes ==, == Pictures ==, == New notes ==, "
+        "== Notes gone ==, == Comments ==. The text is "
         "compared as read-doc prints it. The markers and SKIP_DOUBLED can be set in the settings "
         "file as NOTE_OPEN, NOTE_CLOSE, PLACEHOLDER_OPEN and PLACEHOLDER_CLOSE; a flag wins. The "
         "Google secrets are read from the environment: run the command through lobster-tools' "
@@ -221,18 +222,22 @@ def _first_look(when, found, document, markers, dry_run):
                "Open comments: %d" % len(left_open)])
 
 
-def _later_look(when, before, text, seen, found):
+def _later_look(before, now, found):
     """The lines of a look compared with the snapshot before, and whether anything is new."""
-    changed = snapshot.changes(before.text, text)
-    fresh = snapshot.newly([note for note, _ in before.notes], seen)
-    gone = snapshot.newly([note for note, _ in seen], before.notes)
+    changed = snapshot.changes(before.text, now.text)
+    fresh = snapshot.newly([note for note, _ in before.notes], now.notes)
+    gone = snapshot.newly([note for note, _ in now.notes], before.notes)
     compared = snapshot.comment_changes(before.comments, found)
-    lines = [snapshot.summary(when, len(changed), len(fresh), len(gone), compared)]
-    for title, part in (("Changed", changed), ("New notes", _noted(fresh)),
-                        ("Notes gone", _noted(gone)), ("Comments", compared.lines)):
+    more = details.changes(before.also, now.also, before.comments, now.comments)
+    counts = (len(changed), len(fresh), len(gone), compared, more.counts)
+    lines = [snapshot.summary(now.taken, *counts)]
+    for title, part in (("Changed", changed), *more.parts, ("New notes", _noted(fresh)),
+                        ("Notes gone", _noted(gone)), ("Comments", compared.lines + more.comments)):
         if part:
             lines += ["== %s ==" % title] + part
-    return lines, snapshot.anything_new(len(changed), len(fresh), len(gone), compared)
+    if before.also is None:
+        lines.append(details.UNKNOWN)
+    return lines, snapshot.anything_new(*counts)
 
 
 def _read(args, env, send, progress):
@@ -261,33 +266,33 @@ def _stamp(clock):
     return clock().astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _observe(args, env, send, markers, progress):
-    """The document as a look sees it: (its paragraphs, its text, its notes, its comments)."""
+def _observe(args, env, send, markers, clock, progress):
+    """The document as a look sees it: (its paragraphs, the snapshot of it, its comments)."""
     described, found = _read(args, env, send, progress)
     document = paragraphs(described)
-    return document, as_text(document), notes(document, markers), found
+    return document, snapshot.Snapshot(
+        args.document, _stamp(clock), notes(document, markers), snapshot.comment_state(found),
+        as_text(document), details.kept(described, found)), found
 
 
-def _keep(args, when, seen, found, text):
+def _keep(args, now):
     if not args.dry_run:
-        _save(args.snapshot, snapshot.make(snapshot.Snapshot(
-            args.document, when, seen, snapshot.comment_state(found), text)))
+        _save(args.snapshot, snapshot.make(now))
 
 
 def _look(args, env, send, markers, out, clock, progress):
     """One look: printed if anything is new (always, without --wait), the snapshot saved after.
     Whether anything was new; a first look always is."""
     before = _before(args.snapshot, args.document)
-    document, text, seen, found = _observe(args, env, send, markers, progress)
-    when = _stamp(clock)
+    document, now, found = _observe(args, env, send, markers, clock, progress)
     if before is None:
-        lines, new = _first_look(when, found, document, markers, args.dry_run), True
+        lines, new = _first_look(now.taken, found, document, markers, args.dry_run), True
     else:
-        lines, new = _later_look(when, before, text, seen, found)
+        lines, new = _later_look(before, now, found)
     if new or not args.wait:
         out.write("\n".join(lines) + "\n")
         out.flush()
-    _keep(args, when, seen, found, text)
+    _keep(args, now)
     return new
 
 
@@ -301,22 +306,21 @@ def _settling(args, env, send, markers, out, clock, sleep, every, for_, progress
     while True:
         looked = (clock() - start).total_seconds()
         try:
-            _, text, seen, found = _observe(args, env, send, markers, progress)
+            _, now, found = _observe(args, env, send, markers, clock, progress)
         except Stop as stop:
             raise Stop(stop.code, stop.message + (UNREPORTED if previous is not None else ""))
         looks += 1
-        when = _stamp(clock)
-        lines, new = _later_look(when, base, text, seen, found)
-        now = (text, seen, snapshot.comment_state(found))
+        lines, new = _later_look(base, now, found)
+        seen = now._replace(taken="")  # two looks at the same thing are not the same for their time
         # The next look: --settle seconds on while something is new; otherwise the next on the
         # timetable of one every --every seconds from the first, so slow looks lose none.
         due = looked + args.settle if new else (int(looked // every) + 1) * every
-        if new and (now == previous or due > for_):
+        if new and (seen == previous or due > for_):
             out.write("\n".join(lines) + "\n")
             out.flush()
-            _keep(args, when, seen, found, text)
+            _keep(args, now)
             return True, looks
-        previous = now if new else None
+        previous = seen if new else None
         progress.stopped = STOPPED + (UNREPORTED if new else "")
         if due > for_:
             return False, looks

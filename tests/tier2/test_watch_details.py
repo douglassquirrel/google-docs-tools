@@ -16,7 +16,6 @@ def _first_line(told):
     return "%s: %s\n" % (NOW, told)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_suggested_deletion_is_told(watch):
     _looked(watch, PLAIN)
     watch.document([PLAIN[0], [("The ", {}), ("quick ", {DELETED: ["s1"]}), ("fox jumps.", {})],
@@ -29,7 +28,6 @@ def test_a_suggested_deletion_is_told(watch):
     assert watch().out == _first_line("nothing new")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_suggestion_accepted_or_refused_with_the_text_read_the_same_is_told(watch):
     _looked(watch, [[("The ", {}), ("quick ", {INSERTED: ["s1"]}), ("fox jumps.", {})]])
     watch.document(["The quick fox jumps."])
@@ -39,7 +37,6 @@ def test_a_suggestion_accepted_or_refused_with_the_text_read_the_same_is_told(wa
         "The quick fox jumps.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_suggestion_whose_words_grow_is_told_as_it_now_is_and_not_as_gone(watch):
     _looked(watch, [[("A ", {}), ("few", {DELETED: ["s1"]}), (" good words.", {})]])
     watch.document([[("A ", {}), ("few good", {DELETED: ["s1"]}), (" words.", {})]])
@@ -47,7 +44,6 @@ def test_a_suggestion_whose_words_grow_is_told_as_it_now_is_and_not_as_gone(watc
         '== Suggestions ==\nsuggested deletion of "few good"  in: A few good words.\n')
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_suggested_replacement_is_two_suggestions_and_a_changed_paragraph(watch):
     _looked(watch, ["The quick fox jumps over it."])
     watch.document([[("The ", {}), ("slow", {INSERTED: ["s1"]}), ("quick", {DELETED: ["s1"]}),
@@ -57,7 +53,6 @@ def test_a_suggested_replacement_is_two_suggestions_and_a_changed_paragraph(watc
     assert 'suggested insertion of "slow"' in out and 'suggested deletion of "quick"' in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("run,said", [
     ((PICTURE, {"source": "https://img.example/a.png", DELETED: ["s1"]}), "a picture"),
     ((FOOTNOTE, {"footnote": "n1", DELETED: ["s1"]}), "a footnote mark")])
@@ -73,7 +68,6 @@ def _noted(watch, fake, text):
     fake.files[DOC_ID]["footnotes"] = {"n1": [text]}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_footnotes_text_changed_is_told(watch, fake):
     _noted(watch, fake, " Jo Bloggs, A Made-Up Book, page 3.")
     assert watch().code == 0
@@ -84,7 +78,6 @@ def test_a_footnotes_text_changed_is_told(watch, fake):
     assert watch().out == _first_line("nothing new")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_footnote_put_in_or_taken_out_is_told_with_its_text(watch, fake):
     watch.document(["A claim in the text."])
     assert watch().code == 0
@@ -99,7 +92,6 @@ def _pictured(source):
     return ["Before it.", [(PICTURE, {"source": source, "size": (220, 100)})], "After it."]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_picture_replaced_is_told_where_no_words_change(watch):
     _looked(watch, _pictured("https://img.example/one.png"))
     watch.document(_pictured("https://img.example/two.png"))
@@ -111,7 +103,6 @@ def test_a_picture_replaced_is_told_where_no_words_change(watch):
     assert 'gone: picture 1, after "Before it."' in watch().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_comments_and_a_replys_words_edited_are_told_word_by_word(watch):
     _looked(watch, PLAIN, [_comment("c1", "Please check this date", replies=[_reply("r1", "I will")])])
     watch.comments([_comment("c1", "Please check that date", replies=[_reply("r1", "I did")])])
@@ -121,7 +112,6 @@ def test_a_comments_and_a_replys_words_edited_are_told_word_by_word(watch):
         "reply r1 to comment c1 edited: I {-will-}{+did+}\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_comment_and_a_reply_deleted_are_told(watch):
     _looked(watch, PLAIN, [_comment("c1", "Please check this date", replies=[_reply("r1")]),
                            _comment("c2", "Another", replies=[_reply("r2", "Never mind")])])
@@ -132,7 +122,6 @@ def test_a_comment_and_a_reply_deleted_are_told(watch):
         "reply r2 to comment c2 deleted: Never mind\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("change", [
     lambda watch: watch.document([[("The first paragraph.", {DELETED: ["s1"]})]] + PLAIN[1:]),
     lambda watch: watch.comments([])])
@@ -143,7 +132,6 @@ def test_wait_returns_for_these_as_for_any_other_news(watch, change):
     assert watch.time.slept == [60]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_settle_waits_while_a_suggestion_still_grows(watch):
     _looked(watch, PLAIN)
 
@@ -165,7 +153,6 @@ def _without_details(watch):
     watch.file.write_text("\n".join([first, json.dumps(kept), text]), encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_snapshot_from_before_makes_nothing_new_and_says_what_it_did_not_keep(watch, fake):
     _noted(watch, fake, " Jo Bloggs.")
     watch.comments([_comment("c1", replies=[_reply("r1")])])
@@ -178,7 +165,6 @@ def test_a_snapshot_from_before_makes_nothing_new_and_says_what_it_did_not_keep(
     assert "1 footnote changed" in watch().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_comment_deleted_since_a_snapshot_from_before_is_told_without_its_words(watch):
     _looked(watch, PLAIN, [_comment("c1")])
     _without_details(watch)
@@ -187,7 +173,6 @@ def test_a_comment_deleted_since_a_snapshot_from_before_is_told_without_its_word
     assert out.startswith(_first_line("1 comment deleted")) and "\ncomment c1 deleted\n" in out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("also", [[], {"suggestions": {}}, "words", {
     "suggestions": [], "footnotes": {}, "pictures": {}, "said": {}}])
 def test_a_snapshot_whose_details_are_not_as_made_is_refused_and_left_alone(watch, also):
@@ -200,7 +185,6 @@ def test_a_snapshot_whose_details_are_not_as_made_is_refused_and_left_alone(watc
     assert watch.file.read_text(encoding="utf-8") == held
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_quotes_dollars_and_non_ascii_in_the_details_are_data(watch):
     words = 'It\'s "$HOME" `x` \\ café 🐿️'
     _looked(watch, PLAIN, [_comment("c1", "Before")])
@@ -209,3 +193,10 @@ def test_quotes_dollars_and_non_ascii_in_the_details_are_data(watch):
     out = watch().out
     assert 'suggested deletion of "%s"' % words in out and words.split()[-1] in out
     assert snapshot.read(watch.file.read_text(encoding="utf-8")).also["said"]["c1"] == words
+
+
+def test_a_suggestion_over_two_paragraphs_keeps_their_words_apart(watch):
+    # Seen at Google, 25 December 2026: one suggestion holds all that was typed in one go.
+    _looked(watch, ["One.", "Two.", "Three."])
+    watch.document([[("One.", {DELETED: ["s1"]})], [("Two", {DELETED: ["s1"]}), (".", {})], "Three."])
+    assert 'suggested deletion of "One. / Two"  in: One.\n' in watch().out

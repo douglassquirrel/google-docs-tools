@@ -46,7 +46,6 @@ def test_help_names_the_document_the_snapshot_and_the_flags_and_contacts_nothing
 
 # --- the first look ------------------------------------------------------------------------
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_with_no_snapshot_it_makes_one_and_prints_the_counts_to_start_with(watch, fake):
     watch.document(["Before [a note in it] and after, {one} {two}.", "[[merge.tag]] {three}"])
     watch.comments([_comment("c1"), _comment("c2", resolved=True), _comment("c3")])

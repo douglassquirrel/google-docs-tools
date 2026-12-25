@@ -78,6 +78,13 @@ def note_text(described, note_id):
                       if paragraph.spans)
 
 
+def texts(described):
+    """Each footnote's text and the words before its mark, by its id, in the order of the marks."""
+    return {reference.get("footnoteId"): [note_text(described, reference.get("footnoteId")) or "",
+                                          words_before(before, AROUND_LISTED).strip()]
+            for reference, before, _, _ in _marks(described)}
+
+
 def listed(described):
     """A line for each footnote, in the order of the marks: 'N | …words before | its text'."""
     return ["%s | %s | %s" % (reference.get("footnoteNumber", ""),
