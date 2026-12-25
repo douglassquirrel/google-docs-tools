@@ -15,10 +15,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     failed_at,
+    run,
     said,
     seconds,
     secrets,
@@ -106,25 +106,31 @@ def _checked(args):
         raise Stop(USAGE, str(error))
 
 
+def _left(where, done, may):
+    """What is said of a document that now holds (or may hold) an empty footnote mark."""
+    return ('The document %s an empty footnote mark after "%s", %s: look at it (read-doc '
+            "--footnotes), and reject it (or remove it) or put its text in by hand, before running "
+            "this again, which would put in a second."
+            % ("may now hold" if may else "now holds", where, done))
+
+
 def _empty(where, done, why, may=False):
     """Stop, saying plainly that the document now holds (or may hold) an empty footnote mark."""
-    raise Stop(GOOGLE, '%s The document %s an empty footnote mark after "%s", %s: look at it '
-               "(read-doc --footnotes), and reject it (or remove it) or put its text in by "
-               "hand, before running this again, which would put in a second."
-               % (why, "may now hold" if may else "now holds", where, done))
+    raise Stop(GOOGLE, "%s %s" % (why, _left(where, done, may)))
 
 
 def _first(session, args, described, mark, progress):
     """Make the mark (and take out the words); the new footnote's id and the revision after."""
-    progress.step = "making the footnote's mark"
+    progress.writing(
+        "making the footnote's mark",
+        "The mark may or may not be in the document: look at it (read-doc --footnotes, or its "
+        "suggestions) before running this again, which could put in a second.")
     try:
         answer = session.change_document(args.document, mark_requests(mark),
                                          described.get("revisionId"), suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while making the footnote's mark: %s. "
-                   "The mark may or may not be in the document: look at it (read-doc "
-                   "--footnotes, or its suggestions) before running this again, which could put "
-                   "in a second." % error)
+        raise Stop(GOOGLE, "Google could not be reached while making the footnote's mark: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while insert-footnote was reading it, so "
@@ -136,11 +142,10 @@ def _first(session, args, described, mark, progress):
     return note_id, answer.get("writeControl", {}).get("requiredRevisionId")
 
 
-def _run(args, env, send, out):
+def _run(args, env, send, out, progress):
     spans = _checked(args)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     done = "made" if args.direct else "suggested"
     try:
         sign_in(session, client_id, client_secret, refresh_token)
@@ -165,7 +170,7 @@ def _run(args, env, send, out):
         if not (note_id and revision):
             _empty(where, done, "Google did not say which footnote it made, and at which revision, so its text could not "
                    "be put in.")
-        progress.step = "putting in the footnote's text"
+        progress.writing("putting in the footnote's text", _left(where, done, may=True))
         try:
             session.change_document(args.document, text_requests(note_id, spans), revision,
                                     suggest=not args.direct)
@@ -175,8 +180,7 @@ def _run(args, env, send, out):
         except google.Answered as error:
             _empty(where, done, "The footnote's mark was %s, but its text could not be put in: "
                    "Google answered with an error: %s." % (done, said(error)))
-        progress.step = "reading the document again, to check the footnote is there"
-        progress.made = done
+        progress.wrote(done, "reading the document again, to check the footnote is there")
         afterwards = session.document(args.document, ACCEPTED)
     except (google.Unreachable, google.Answered) as error:
         raise failed_at(progress, error)
@@ -192,12 +196,5 @@ def main(argv, env=None, send=None):
     """Run the command; the exit code."""
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, progress))

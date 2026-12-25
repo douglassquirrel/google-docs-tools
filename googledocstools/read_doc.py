@@ -7,9 +7,9 @@ from googledocstools import google
 from googledocstools.cli import (
     GOOGLE,
     OK,
-    Progress,
     Stop,
     document_id,
+    run,
     said,
     seconds,
     secrets,
@@ -60,10 +60,9 @@ def _parser():
     return parser
 
 
-def _run(args, env, send, out):
+def _run(args, env, send, out, progress):
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     try:
         sign_in(session, client_id, client_secret, refresh_token)
         name, _link = the_document(session, args.document, progress)
@@ -89,12 +88,5 @@ def main(argv, env=None, send=None):
     """Run the command; the exit code."""
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, progress))

@@ -12,10 +12,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     failed_at,
+    run,
     said,
     seconds,
     secrets,
@@ -94,14 +94,16 @@ def _checked(args):
 
 def _change(session, args, described, requests, progress):
     """Send the one change; stop with what is known if it fails."""
-    progress.step = "changing the document"
+    progress.writing(
+        "changing the document",
+        "The paragraph may or may not have been set: look at it (or run this with --dry-run) "
+        "before running it again.")
     try:
         session.change_document(args.document, requests, described.get("revisionId"),
                                 suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. The "
-                   "paragraph may or may not have been set: look at it (or run this with "
-                   "--dry-run) before running it again." % error)
+        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while set-paragraph was reading it, so "
@@ -139,11 +141,10 @@ def _listing(args, fmt, before):
     return ""
 
 
-def _run(args, env, send, out):
+def _run(args, env, send, out, progress):
     fmt = _checked(args)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     shown = SHOWN[args.part]
     try:
         sign_in(session, client_id, client_secret, refresh_token)
@@ -164,8 +165,7 @@ def _run(args, env, send, out):
                 ", ".join(wanted), "made" if args.direct else "suggested as", shown))
         else:
             _change(session, args, described, requests, progress)
-            progress.step = "reading the document again, to check it"
-            progress.made = "made" if args.direct else "suggested"
+            progress.wrote("made" if args.direct else "suggested", "reading the document again, to check it")
             _check_after(args, session.document(args.document, ACCEPTED), fmt, found)
             out.write("Set: %s\n%s\n" % (", ".join(wanted), (
                 "Made %s; the paragraph has the format." if args.direct else
@@ -180,12 +180,5 @@ def main(argv, env=None, send=None):
     """Run the command; the exit code."""
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, progress))

@@ -11,10 +11,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     failed_at,
+    run,
     said,
     seconds,
     secrets,
@@ -95,15 +95,17 @@ def _set_lines(fixes):
 
 def _change(session, args, described, fixes, progress):
     """Send the one change; stop with what is known if it fails."""
-    progress.step = "changing the document"
+    progress.writing(
+        "changing the document",
+        "The format may or may not have been set: run this again without --fix to "
+        "see.")
     try:
         session.change_document(args.document, [request for fix in fixes
                                                 for request in fix.requests],
                                 described.get("revisionId"))
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. The "
-                   "format may or may not have been set: run this again without --fix to see."
-                   % error)
+        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while check-doc-format was reading it, so "
@@ -112,11 +114,10 @@ def _change(session, args, described, fixes, progress):
                    "nothing was changed." % said(error))
 
 
-def _run(args, env, send, out):
+def _run(args, env, send, out, progress):
     wanted = format_in(args.format)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     try:
         sign_in(session, client_id, client_secret, refresh_token)
         the_document(session, args.document, progress)
@@ -143,8 +144,7 @@ def _run(args, env, send, out):
             out.write("Nothing changed (--dry-run).\n")
             return DIFFERS
         _change(session, args, described, checked.fixes, progress)
-        progress.step = "reading the document again, to check it"
-        progress.made = "made"
+        progress.wrote("made", "reading the document again, to check it")
         again = check(session.document(args.document), wanted)
     except (google.Unreachable, google.Answered) as error:
         raise failed_at(progress, error)
@@ -156,12 +156,5 @@ def main(argv, env=None, send=None):
     """Run the command; the exit code."""
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, progress))

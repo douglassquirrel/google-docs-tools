@@ -33,7 +33,6 @@ def _breaks(call):
     raise RuntimeError("an invented fault")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("command", ALL, ids=["%s %s" % (each[0], number) for number, each
                                               in enumerate(ALL)], indirect=True)
 @pytest.mark.parametrize("number,code", ENDINGS)
@@ -48,7 +47,6 @@ def test_stopped_before_anything_is_written(command, fake, outside, number, code
                             r"Nothing was changed\.\n", result.err)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("command", ALL, ids=["%s %s" % (each[0], number) for number, each
                                               in enumerate(ALL)], indirect=True)
 def test_a_fault_nobody_foresaw_before_anything_is_written(command, fake):
@@ -64,7 +62,6 @@ def test_a_fault_nobody_foresaw_before_anything_is_written(command, fake):
 OTHERS = [each for each in zip(WRITES, NAMES) if each[1] not in ("insert", "replace")]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("command", [each for each, _ in OTHERS], indirect=True,
                          ids=[name for _, name in OTHERS])
 @pytest.mark.parametrize("ending", ["stop", "fault"])
@@ -79,7 +76,6 @@ def test_ended_during_the_write(command, fake, outside, ending):
     assert ("stopped" if ending == "stop" else "an invented fault") in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("command", [each for each, _ in CHECKED], indirect=True,
                          ids=[name for _, name in CHECKED])
 @pytest.mark.parametrize("ending", ["stop", "fault"])
@@ -97,7 +93,6 @@ def test_ended_during_the_check_after_the_write(command, fake, outside, ending):
     assert not DENIED.search(result.err)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("ending", ["stop", "fault"])
 def test_ended_between_a_footnotes_two_writes_says_an_empty_mark_may_be_left(
         footnote, fake, outside, ending):
@@ -117,7 +112,6 @@ def test_ended_between_a_footnotes_two_writes_says_an_empty_mark_may_be_left(
     assert "before running this again, which would put in a second" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_stop_while_the_sign_in_waits_for_the_browser_says_that_nothing_was_stored(
         sign_in, outside):
     sign_in.listen_error = None

@@ -8,7 +8,6 @@ import argparse
 import contextlib
 import datetime
 import os
-import signal
 import sys
 import tempfile
 import time
@@ -19,9 +18,9 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
+    run,
     said,
     seconds,
     secrets,
@@ -48,8 +47,6 @@ UNREPORTED = (" Changes were seen and not reported; the snapshot was not moved o
 STOPPED = "stopped; the snapshot of the last look is kept."
 
 
-class _Stopped(Exception):
-    """The process was told to stop (SIGTERM) while it waited."""
 
 
 def _whole_seconds(text):
@@ -238,11 +235,10 @@ def _later_look(when, before, text, seen, found):
     return lines, snapshot.anything_new(len(changed), len(fresh), len(gone), compared)
 
 
-def _read(args, env, send):
+def _read(args, env, send, progress):
     """Sign in and read the document and its comments: (what the Docs API says, the comments)."""
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     try:
         sign_in(session, client_id, client_secret, refresh_token)
         the_document(session, args.document, progress)
@@ -265,9 +261,9 @@ def _stamp(clock):
     return clock().astimezone(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _observe(args, env, send, markers):
+def _observe(args, env, send, markers, progress):
     """The document as a look sees it: (its paragraphs, its text, its notes, its comments)."""
-    described, found = _read(args, env, send)
+    described, found = _read(args, env, send, progress)
     document = paragraphs(described)
     return document, as_text(document), notes(document, markers), found
 
@@ -278,11 +274,11 @@ def _keep(args, when, seen, found, text):
             args.document, when, seen, snapshot.comment_state(found), text)))
 
 
-def _look(args, env, send, markers, out, clock):
+def _look(args, env, send, markers, out, clock, progress):
     """One look: printed if anything is new (always, without --wait), the snapshot saved after.
     Whether anything was new; a first look always is."""
     before = _before(args.snapshot, args.document)
-    document, text, seen, found = _observe(args, env, send, markers)
+    document, text, seen, found = _observe(args, env, send, markers, progress)
     when = _stamp(clock)
     if before is None:
         lines, new = _first_look(when, found, document, markers, args.dry_run), True
@@ -295,7 +291,7 @@ def _look(args, env, send, markers, out, clock):
     return new
 
 
-def _settling(args, env, send, markers, out, clock, sleep, every, for_):
+def _settling(args, env, send, markers, out, clock, sleep, every, for_, progress):
     """--wait --settle: look every --every seconds until something is new since the snapshot, then
     every --settle seconds until a look sees nothing changed since the one before; then one report
     against the snapshot, which is saved only then. True if it reported, False if --for ran out with
@@ -305,7 +301,7 @@ def _settling(args, env, send, markers, out, clock, sleep, every, for_):
     while True:
         looked = (clock() - start).total_seconds()
         try:
-            _, text, seen, found = _observe(args, env, send, markers)
+            _, text, seen, found = _observe(args, env, send, markers, progress)
         except Stop as stop:
             raise Stop(stop.code, stop.message + (UNREPORTED if previous is not None else ""))
         looks += 1
@@ -321,22 +317,25 @@ def _settling(args, env, send, markers, out, clock, sleep, every, for_):
             _keep(args, when, seen, found, text)
             return True, looks
         previous = now if new else None
+        progress.stopped = STOPPED + (UNREPORTED if new else "")
         if due > for_:
             return False, looks
         sleep(max(0, due - (clock() - start).total_seconds()))
 
 
-def _run(args, env, send, default_settings, out, clock, sleep):
+def _run(args, env, send, default_settings, out, clock, sleep, progress):
+    progress.stopped = STOPPED
+    progress.standing = "Nothing was changed, and the snapshot of the last look is kept."
     every, for_ = _timing(args)
     markers = _markers(args, default_settings)
     start, looks = clock(), 0
     if args.settle is not None and _before(args.snapshot, args.document) is not None:
-        reported, looks = _settling(args, env, send, markers, out, clock, sleep, every, for_)
+        reported, looks = _settling(args, env, send, markers, out, clock, sleep, every, for_, progress)
         if reported:
             return OK
     else:  # a single look, a --wait, or a --settle with no snapshot yet (its first look returns)
         while True:
-            new = _look(args, env, send, markers, out, clock)
+            new = _look(args, env, send, markers, out, clock, progress)
             looks += 1
             if new or not args.wait:
                 return OK
@@ -350,8 +349,6 @@ def _run(args, env, send, default_settings, out, clock, sleep):
     return NOTHING_NEW
 
 
-def _stop(number, frame):
-    raise _Stopped()
 
 
 def main(argv, env=None, send=None, default_settings=None, clock=None, sleep=None):
@@ -363,19 +360,5 @@ def main(argv, env=None, send=None, default_settings=None, clock=None, sleep=Non
     send = google.https_send if send is None else send
     if default_settings is None:
         default_settings = os.path.join(os.path.expanduser("~"), ".google-docs-tools.conf")
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    handler = signal.signal(signal.SIGTERM, _stop) if args.wait else None
-    try:
-        return _run(args, env, send, default_settings, sys.stdout, clock, sleep)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
-    except (KeyboardInterrupt, _Stopped) as stopped:
-        sys.stderr.write("%s: %s\n" % (COMMAND, STOPPED))
-        return 130 if isinstance(stopped, KeyboardInterrupt) else 143
-    finally:
-        if args.wait:
-            signal.signal(signal.SIGTERM, handler)
+    return run(COMMAND, _parser(), argv, lambda args, progress: _run(
+        args, env, send, default_settings, sys.stdout, clock, sleep, progress))

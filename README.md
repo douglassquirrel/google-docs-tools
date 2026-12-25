@@ -796,8 +796,8 @@ words not straight after them.
 |---|---|
 | 0 | Done (or, with `--dry-run`, checked). For `watch-doc`, the look worked, whether or not anything is new: the summary line says which. |
 | 6 | `watch-doc --wait`: nothing new in `--for` seconds. |
-| 130, 143 | `watch-doc --wait`: stopped while it waited (Ctrl-C, or told to stop); the snapshot of its last look is kept. |
-| 129, 130, 143, for the picture commands | Stopped (the window closed, Ctrl-C, or told to stop) while the picture was being put in: the uploaded copy is not shared, and the message says whether the picture may be in the document. |
+| 129, 130, 143 | Stopped: the Terminal window closed, Ctrl-C, or told to stop (`kill`, a time limit). The message says at which step, and whether a change may have been made. `watch-doc`: the snapshot of its last look is kept. |
+| 129, 130, 143, for the picture commands | Also: the uploaded copy is not shared. |
 | 1 | `check-typography`: something to fix. `check-doc-format`: something does not match the format (after the fix, with `--fix`). |
 | 2, for `edit-doc`, `set-text`, `check-doc-format` and `set-paragraph` | Also: an edits file, list or format file that cannot be read, is not JSON in UTF-8, or has faults; every fault is named. Nothing is contacted. |
 | 2, for `insert-paragraphs` | Also: a content file that cannot be read, is not UTF-8, or has faults (each named with its line), or holds the words of `--after` or `--before`; neither of those given, or words empty or with a line break. Nothing is contacted. |
@@ -816,10 +816,11 @@ words not straight after them.
 | 5, for `check-doc-format --fix` | Also a block quote's opening words that do not start exactly one paragraph (nothing was changed). |
 | 5, for `edit-doc` | Also an edit that cannot be made (each is named, and nothing was changed), or an edit not in the document afterwards. |
 | 5, for `insert-paragraphs` | Also the words of `--after` or `--before` not in the document exactly once, in a table or in a pending suggestion (nothing was changed), or a new paragraph not in the document afterwards (each is marked). |
-| 5 | The document is not as it must be: no document with that id that this account can see, in the bin, not a Google Doc; or the words of `--on` or `--at` are not in it exactly once, or `--at`'s are not alone in their paragraph; no picture N; an upload folder this account cannot see; Google not saying an old picture's width (give `--width`). For `watch-doc`, also a snapshot that could not be written: the look was printed, the old snapshot stands, and the next look reports the same again. |
+| 5 | A fault in the command itself, told as one with where it came from and what is known of the document. Or the document is not as it must be: no document with that id that this account can see, in the bin, not a Google Doc; or the words of `--on` or `--at` are not in it exactly once, or `--at`'s are not alone in their paragraph; no picture N; an upload folder this account cannot see; Google not saying an old picture's width (give `--width`). For `watch-doc`, also a snapshot that could not be written: the look was printed, the old snapshot stands, and the next look reports the same again. |
 
 Every message says what happened and what to do, on standard error, with the command's name
-first; there is never a traceback. When a comment was being added as Google went out of reach, the
+first; there is never a traceback. A run that is stopped or breaks partway says what is known of what
+it wrote: nothing, that it may or may not have been made, or that it was made and not checked. When a comment was being added as Google went out of reach, the
 message says it may or may not have been added and to `--list` before trying again.
 
 ## Testing
@@ -1030,6 +1031,10 @@ are still to come.
   document's table of contents lists. If it told you so before, look before you put them in again.
 - 25 December 2026: a document of which Google gives no revision is not changed (exit 5). Before, the
   change was sent without the guard against somebody else's edits meanwhile.
+- 25 December 2026: every command that is stopped (Ctrl-C, `kill`, a time limit, a closed window), or ends on
+  a fault nobody foresaw, says so in plain words, with what is known of the document. Before, most ended in a
+  traceback, also partway through a write: `insert-footnote`, stopped between its two changes, left an empty
+  footnote mark and did not say so.
 
 ## Contributing
 

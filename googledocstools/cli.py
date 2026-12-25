@@ -2,10 +2,14 @@
 a document by its id. From online-publishing-tools' cli.py (1 November 2026), without the weekly email."""
 import argparse
 import math
+import os
 import re
+import sys
+import traceback
 
 from googledocstools import google
 from googledocstools.settings import SettingsError, read_settings
+from googledocstools.stopping import ToldToStop, held
 
 OK, EXISTS, USAGE, SIGN_IN, GOOGLE, UNEXPECTED = 0, 1, 2, 3, 4, 5
 
@@ -89,10 +93,54 @@ def settings_file(args, default_settings):
 
 
 class Progress:
-    """Which step a run is at, for the message if Google cannot be reached during it."""
+    """How far a run has come, for what is said if it cannot go on, is stopped or breaks."""
 
     step = "signing in"
     made = None  # once the change is in the document, how: "made" or "suggested"
+    standing = "Nothing was changed."  # what is known of what this run writes
+    stopped = None  # what is said if the run is stopped, where it is not the step and the standing
+
+    def writing(self, step, standing):
+        """A write is about to be asked for: what will be known if no answer to it comes."""
+        self.step, self.standing = step, standing
+
+    def wrote(self, how, step):
+        """The change is in the document; the step after it."""
+        self.made, self.step = how, step
+        self.standing = ("The change was %s, but it was not checked: look at the document before "
+                         "running this again." % how)
+
+
+def _where(fault):
+    """The file and line where a fault came from, for whoever mends it."""
+    last = traceback.extract_tb(fault.__traceback__)[-1]
+    return "%s, line %d" % (os.path.basename(last.filename), last.lineno)
+
+
+def run(command, parser, argv, go):
+    """Run a command: go(args, progress) gives its exit code. Whatever else ends it, a refusal, a
+    stop or a fault nobody foresaw, is told in plain words on standard error, with what is known of
+    what it wrote."""
+    try:
+        args = parser.parse_args(argv)
+    except SystemExit as stop:
+        return stop.code
+    progress = Progress()
+    try:
+        with held() as stops:
+            stops.heed()
+            return go(args, progress)
+    except Stop as stop:
+        code, told = stop.code, stop.message
+    except (KeyboardInterrupt, ToldToStop) as stop:
+        code = getattr(stop, "exit_code", 130)
+        told = progress.stopped or "stopped while %s. %s" % (progress.step, progress.standing)
+    except Exception as fault:  # noqa: BLE001 (the last place where it can be told in words)
+        code = UNEXPECTED
+        told = "ended while %s on a fault this command does not expect (%r, %s). %s" % (
+            progress.step, fault, _where(fault), progress.standing)
+    sys.stderr.write("%s: %s\n" % (command, told))
+    return code
 
 
 def failed_at(progress, error):

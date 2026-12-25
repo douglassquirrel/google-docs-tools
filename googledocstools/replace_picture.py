@@ -17,10 +17,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     points,
+    run,
     said,
     seconds,
     secrets,
@@ -118,11 +118,10 @@ def _about(width, place):
     return parts
 
 
-def _read(args, env, send, folder):
+def _read(args, env, send, folder, progress):
     """Sign in, look up the document (and the folder), read it: (session, name, link, described)."""
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     try:
         sign_in(session, client_id, client_secret, refresh_token)
         name, link = the_document(session, args.document, progress)
@@ -139,10 +138,10 @@ def _read(args, env, send, folder):
                    % (progress.step, said(error)))
 
 
-def _run(args, env, send, default_settings, out, clock, sleep):
+def _run(args, env, send, default_settings, out, clock, sleep, progress):
     _flags(args)
     found = None if args.list else source(args, default_settings)
-    session, name, link, described = _read(args, env, send, found and found.folder)
+    session, name, link, described = _read(args, env, send, found and found.folder, progress)
     if args.list:
         sys.stderr.write(tab_read(COMMAND, described, args.document))
     else:
@@ -177,7 +176,8 @@ def _run(args, env, send, default_settings, out, clock, sleep):
         return OK
     kept = put_in(session, found, args.document, name, link,
                   lambda uri: replacing(place.index, uri, width, place.link or None),
-                  described["revisionId"], copy_name, sleep)
+                  described["revisionId"], copy_name, sleep, progress)
+    progress.standing = "The picture is in the document."
     out.write(lines + kept + details)
     return OK
 
@@ -191,12 +191,5 @@ def main(argv, env=None, send=None, default_settings=None, clock=None, sleep=Non
     send = google.https_send if send is None else send
     if default_settings is None:
         default_settings = os.path.join(os.path.expanduser("~"), ".google-docs-tools.conf")
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, default_settings, sys.stdout, clock, sleep)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, default_settings, sys.stdout, clock, sleep, progress))

@@ -16,10 +16,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     points,
+    run,
     said,
     seconds,
     secrets,
@@ -119,12 +119,11 @@ def _place(described, words, name):
     return start, end
 
 
-def _run(args, env, send, default_settings, out, clock, sleep):
+def _run(args, env, send, default_settings, out, clock, sleep, progress):
     found = source(args, default_settings)
     caption = _caption(args.caption)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     try:
         sign_in(session, client_id, client_secret, refresh_token)
         name, link = the_document(session, args.document, progress)
@@ -160,7 +159,8 @@ def _run(args, env, send, default_settings, out, clock, sleep):
         session, found, args.document, name, link,
         lambda uri: picture(start, end, uri, args.width, caption, centred=not args.no_centre,
                             caption_size=size, link=args.link),
-        described["revisionId"], copy_name, sleep)
+        described["revisionId"], copy_name, sleep, progress)
+    progress.standing = "The picture is in the document."
     out.write(lines + kept + details)
     return OK
 
@@ -174,12 +174,5 @@ def main(argv, env=None, send=None, default_settings=None, clock=None, sleep=Non
     send = google.https_send if send is None else send
     if default_settings is None:
         default_settings = os.path.join(os.path.expanduser("~"), ".google-docs-tools.conf")
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, default_settings, sys.stdout, clock, sleep)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, default_settings, sys.stdout, clock, sleep, progress))

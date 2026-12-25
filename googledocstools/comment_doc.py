@@ -17,10 +17,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     in_first_tab,
+    run,
     said,
     seconds,
     secrets,
@@ -142,13 +142,12 @@ def _text(args, default_settings):
     return text
 
 
-def _run(args, env, send, default_settings, out):
+def _run(args, env, send, default_settings, out, progress):
     _flags(args)
     settings_file(args, default_settings)  # a named file must be readable, list or add
     text = None if args.list else _text(args, default_settings)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     after = "" if args.list else " Nothing was added."
     try:
         sign_in(session, client_id, client_secret, refresh_token)
@@ -173,14 +172,14 @@ def _run(args, env, send, default_settings, out):
         if args.dry_run:
             out.write("Would add a comment on %s: %s\n" % (_quoted(args.on), text))
             return OK
-        progress.step = "adding the comment"
+        progress.writing("adding the comment", "The comment may or may not have been added: run "
+                         "%s %s --list to see before trying again." % (COMMAND, args.document))
         after = None
         made = session.add_comment(args.document, text, args.on if args.quote else None)
     except google.Unreachable as error:
         if after is None:
-            raise Stop(GOOGLE, "Google could not be reached while adding the comment: %s. The "
-                       "comment may or may not have been added: run %s %s --list to see "
-                       "before trying again." % (error, COMMAND, args.document))
+            raise Stop(GOOGLE, "Google could not be reached while adding the comment: %s. %s"
+                       % (error, progress.standing))
         raise Stop(GOOGLE, "Google could not be reached while %s: %s.%s"
                    % (progress.step, error, after))
     except google.Answered as error:
@@ -201,12 +200,5 @@ def main(argv, env=None, send=None, default_settings=None):
     send = google.https_send if send is None else send
     if default_settings is None:
         default_settings = os.path.expanduser(DEFAULT_SETTINGS)
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, default_settings, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, default_settings, sys.stdout, progress))

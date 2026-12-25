@@ -11,10 +11,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     failed_at,
+    run,
     said,
     seconds,
     secrets,
@@ -93,14 +93,16 @@ def _counted(number, noun="edit"):
 
 def _change(session, args, described, located, progress):
     """Send the one change; stop with what is known if it fails."""
-    progress.step = "changing the document"
+    progress.writing(
+        "changing the document",
+        "The edits may or may not have been made: look at the document (read-doc, or its "
+        "suggestions) before running this again, which would make them twice.")
     try:
         session.change_document(args.document, requests(located), described.get("revisionId"),
                                 suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. The "
-                   "edits may or may not have been made: look at the document (read-doc, or its "
-                   "suggestions) before running this again, which would make them twice." % error)
+        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while edit-doc was reading it, so nothing "
@@ -109,11 +111,10 @@ def _change(session, args, described, located, progress):
                    "nothing was changed." % said(error))
 
 
-def _run(args, env, send, out):
+def _run(args, env, send, out, progress):
     edits = _edits(args.edits)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     done = "made" if args.direct else "suggested"
     try:
         sign_in(session, client_id, client_secret, refresh_token)
@@ -133,8 +134,7 @@ def _run(args, env, send, out):
             out.write("%s checked; nothing changed (--dry-run).\n" % _counted(len(located)))
             return OK
         _change(session, args, described, located, progress)
-        progress.step = "reading the document again, to check the edits are there"
-        progress.made = done
+        progress.wrote(done, "reading the document again, to check the edits are there")
         afterwards = session.document(args.document, ACCEPTED)
     except (google.Unreachable, google.Answered) as error:
         raise failed_at(progress, error)
@@ -159,12 +159,5 @@ def main(argv, env=None, send=None):
     """Run the command; the exit code."""
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, progress))

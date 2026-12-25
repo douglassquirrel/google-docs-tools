@@ -12,10 +12,10 @@ from googledocstools.cli import (
     OK,
     UNEXPECTED,
     USAGE,
-    Progress,
     Stop,
     document_id,
     failed_at,
+    run,
     said,
     seconds,
     secrets,
@@ -130,15 +130,16 @@ def _counted(number):
 
 def _change(session, args, described, made, progress):
     """Send the one change; stop with what is known if it fails."""
-    progress.step = "changing the document"
+    progress.writing(
+        "changing the document",
+        "The new paragraphs may or may not be in it: look at the document (read-doc, or its "
+        "suggestions) before running this again, which could put them in twice.")
     try:
         session.change_document(args.document, made, described.get("revisionId"),
                                 suggest=not args.direct)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. The new "
-                   "paragraphs may or may not be in it: look at the document (read-doc, or its "
-                   "suggestions) before running this again, which could put them in twice."
-                   % error)
+        raise Stop(GOOGLE, "Google could not be reached while changing the document: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         if "revision" in error.message.lower():
             raise Stop(GOOGLE, "The document changed while insert-paragraphs was reading it, so "
@@ -147,13 +148,12 @@ def _change(session, args, described, made, progress):
                    "nothing was changed." % said(error))
 
 
-def _run(args, env, send, out):
+def _run(args, env, send, out, progress):
     words = _words(args)
     new = _content(args.content, words)
     before = args.before is not None
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     done = "made" if args.direct else "suggested"
     try:
         sign_in(session, client_id, client_secret, refresh_token)
@@ -173,8 +173,7 @@ def _run(args, env, send, out):
             out.write("%s would be %s; nothing changed (--dry-run).\n" % (_counted(len(new)), done))
             return OK
         _change(session, args, described, requests_for(place, new, before), progress)
-        progress.step = "reading the document again, to check the new paragraphs are there"
-        progress.made = done
+        progress.wrote(done, "reading the document again, to check the new paragraphs are there")
         afterwards = session.document(args.document, ACCEPTED)
     except (google.Unreachable, google.Answered) as error:
         raise failed_at(progress, error)
@@ -195,12 +194,5 @@ def main(argv, env=None, send=None):
     """Run the command; the exit code."""
     env = os.environ if env is None else env
     send = google.https_send if send is None else send
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, progress))

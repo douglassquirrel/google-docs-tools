@@ -365,7 +365,6 @@ def _last(fake):
     return fake.calls[-1]["method"], fake.calls[-1]["path"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_change_that_breaks_is_unshared_and_told_in_plain_words(insert, fake):
     fake.instead[CHANGE] = _raises(FAULT)
     result = insert()
@@ -470,7 +469,6 @@ def test_only_the_sharing_with_anyone_is_taken_back_when_its_id_is_not_known(ins
     assert [each["id"] for each in fake.files["upload-1"]["permissions"]] == ["person-1"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unforeseen_fault_while_sharing_still_ends_with_the_sharing_taken_back(insert, fake):
     fake.instead[SHARE] = _done_then(fake, FAULT)
     result = insert()

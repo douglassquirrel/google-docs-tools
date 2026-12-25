@@ -108,14 +108,15 @@ def _changed_meanwhile(error):
     return error.status == 400 and "revision" in error.message.lower()
 
 
-def _change(session, document, name, link, requests, revision):
+def _change(session, document, name, link, requests, revision, progress):
     """Make the one change; or stop, saying whether it may have been made."""
+    progress.writing("putting the picture in", "The picture may or may not be in the document: look "
+                     "at it (%s) before running this again." % link)
     try:
         session.change_document(document, requests, revision)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while putting the picture in: %s. The "
-                   "picture may or may not be in the document: look at it (%s) before running "
-                   "this again." % (error, link))
+        raise Stop(GOOGLE, "Google could not be reached while putting the picture in: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         if _changed_meanwhile(error):
             raise Stop(GOOGLE, "The document %r was changed by someone while this ran, so the "
@@ -133,14 +134,16 @@ def _why(error):
     return str(error) if isinstance(error, google.Answered) else repr(error)
 
 
-def _upload(session, found, copy_name):
+def _upload(session, found, copy_name, progress):
     """Upload the picture into its folder; or stop, saying whether it may be there."""
+    progress.writing("uploading the picture", "It may or may not have been uploaded into the folder "
+                     "%s, as %r; nothing was shared and the document was not changed."
+                     % (found.folder, copy_name))
     try:
         made = session.upload(found.folder, copy_name, found.picture.mime, found.picture.data)
     except google.Unreachable as error:
-        raise Stop(GOOGLE, "Google could not be reached while uploading the picture: %s. It may "
-                   "or may not have been uploaded into the folder %s, as %r; nothing was shared "
-                   "and the document was not changed." % (error, found.folder, copy_name))
+        raise Stop(GOOGLE, "Google could not be reached while uploading the picture: %s. %s"
+                   % (error, progress.standing))
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while uploading the picture: %s. "
                    "Nothing was uploaded, shared or changed." % said(error))
@@ -165,8 +168,9 @@ def _share(session, copy):
         raise Stop(GOOGLE, "Google answered with an error while sharing the uploaded copy: %s. "
                    "It was not shared, and the document was not changed. The copy is kept, not "
                    "shared: %s (%s)." % (said(error), copy.kept, copy.link))
-    except Exception as error:  # noqa: BLE001 (the sharing is taken back before it is raised)
-        return None, error
+    except Exception as error:  # noqa: BLE001 (the sharing is taken back before it is told)
+        return None, Stop(UNEXPECTED, lost % (
+            "Sharing the uploaded copy ended on a fault this command does not expect (%r)." % error))
     if not shared:
         return None, Stop(GOOGLE, lost % "Google shared the uploaded copy but did not say which "
                           "sharing it made.")
@@ -183,12 +187,16 @@ def _change_heeding(stops, change, link):
             change()
         finally:
             stops.hold()
+    except Stop as stop:
+        return stop
     except ToldToStop as stop:
         return Stop(stop.exit_code, "This was stopped while the picture was going in, so the picture "
                     "may or may not be in the document: look at it (%s)." % link if begun else
                     "This was stopped before the picture was put in. The document was not changed.")
-    except BaseException as error:  # noqa: BLE001 (the sharing is taken back before it is raised)
-        return error
+    except BaseException as error:  # noqa: BLE001 (told once the sharing is taken back)
+        return Stop(UNEXPECTED, "Putting the picture in ended on a fault this command does not expect "
+                    "(%r), so the picture may or may not be in the document: look at it (%s)."
+                    % (error, link))
     return None
 
 
@@ -211,41 +219,30 @@ def _take_back(session, copy, shared, sleep):
     return failed
 
 
-def _became_of_the_change(failed, link):
-    """What is known of the change to the document, given what ended it (None: it was made)."""
-    if failed is None:
-        return "The picture is in the document."
-    if isinstance(failed, Stop):
-        return failed.message
-    return ("Putting the picture in ended on a fault this command does not expect (%r), so the "
-            "picture may or may not be in the document: look at it (%s)." % (failed, link))
-
-
-def put_in(session, found, document, name, link, requests_for, revision, copy_name, sleep):
+def put_in(session, found, document, name, link, requests_for, revision, copy_name, sleep,
+           progress):
     """Make the one change, with the picture from an address, or from its uploaded copy shared
     only for the change. The line saying what became of the copy ("" for an address); or stop.
-    sleep(n) waits n seconds."""
+    sleep(n) waits n seconds; progress is told what is known at each step."""
     if found.url is not None:
-        _change(session, document, name, link, requests_for(found.url), revision)
+        _change(session, document, name, link, requests_for(found.url), revision, progress)
         return ""
-    copy = _upload(session, found, copy_name)
+    copy = _upload(session, found, copy_name, progress)
     # From before the sharing is asked for until it is taken back, nothing ends the run but where
     # it is heeded, and there what ended it is kept until the sharing is gone.
     with held() as stops:
         shared, failed = _share(session, copy)
         if failed is None:
             failed = _change_heeding(stops, lambda: _change(
-                session, document, name, link, requests_for(DRIVE_PICTURE % copy.id), revision),
-                link)
+                session, document, name, link, requests_for(DRIVE_PICTURE % copy.id), revision,
+                progress), link)
         left = _take_back(session, copy, shared, sleep)
     if left is not None:
         raise Stop(GOOGLE, "STILL SHARED: as far as is known, the uploaded copy %s is still shared "
                    "with anyone who has the link (%s), because taking the sharing back failed: %s. "
                    "%s %s" % (copy.kept, copy.link, _why(left), UNSHARE,
-                              _became_of_the_change(failed, link)))
+                              failed.message if failed else "The picture is in the document."))
     if failed is None:
         return "Uploaded copy: %s, kept and no longer shared: %s\n" % (copy.kept, copy.link)
-    if not isinstance(failed, Stop):
-        raise failed
     raise Stop(failed.code, "%s The uploaded copy is kept, not shared: %s (%s)." % (
         failed.message, copy.kept, copy.link))

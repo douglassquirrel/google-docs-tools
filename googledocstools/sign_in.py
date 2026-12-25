@@ -20,6 +20,7 @@ from googledocstools.cli import (
     UNEXPECTED,
     USAGE,
     Stop,
+    run,
     said,
     seconds,
     secrets,
@@ -235,7 +236,8 @@ def _store(path, token):
         raise
 
 
-def _run(args, env, send, listen, random_text, out, home):
+def _run(args, env, send, listen, random_text, out, home, progress):
+    progress.standing = "Nothing was stored."
     if not re.fullmatch(r"[^@\s]+@[^@\s]+", args.account):
         raise Stop(USAGE, "--account %r is not an email address." % args.account)
     path = _env_file(args.env_file)
@@ -315,6 +317,7 @@ def _run(args, env, send, listen, random_text, out, home):
                    % (signed_in or "(unknown)", args.account, args.account))
     try:
         _store(path, token)
+        progress.standing = "The new token is stored."
     except OSError as error:
         raise Stop(UNEXPECTED, "The token could not be written to %s: %s. Nothing was stored "
                    "and the file is as it was. Run this again once the file can be written."
@@ -332,12 +335,5 @@ def main(argv, env=None, send=None, listen=None, random_text=None, home=None):
     if random_text is None:
         def random_text():
             return secrets_module.token_urlsafe(48)
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, listen, random_text, sys.stdout, home)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, listen, random_text, sys.stdout, home, progress))

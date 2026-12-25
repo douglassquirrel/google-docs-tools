@@ -11,9 +11,9 @@ from googledocstools.cli import (
     GOOGLE,
     OK,
     USAGE,
-    Progress,
     Stop,
     document_id,
+    run,
     said,
     seconds,
     secrets,
@@ -96,11 +96,10 @@ def _report(found):
     return "\n".join(lines) + "\n"
 
 
-def _run(args, env, send, out, default_settings):
+def _run(args, env, send, out, default_settings, progress):
     kinds = _kinds(args, default_settings)
     client_id, client_secret, refresh_token = secrets(env)
     session = google.Google(send, args.timeout)
-    progress = Progress()
     try:
         sign_in(session, client_id, client_secret, refresh_token)
         the_document(session, args.document, progress)
@@ -123,12 +122,5 @@ def main(argv, env=None, send=None, default_settings=None):
     send = google.https_send if send is None else send
     default_settings = os.path.expanduser(
         DEFAULT_SETTINGS if default_settings is None else default_settings)
-    try:
-        args = _parser().parse_args(argv)
-    except SystemExit as stop:
-        return stop.code
-    try:
-        return _run(args, env, send, sys.stdout, default_settings)
-    except Stop as stop:
-        sys.stderr.write("%s: %s\n" % (COMMAND, stop.message))
-        return stop.code
+    return run(COMMAND, _parser(), argv,
+               lambda args, progress: _run(args, env, send, sys.stdout, default_settings, progress))

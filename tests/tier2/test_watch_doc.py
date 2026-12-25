@@ -711,7 +711,6 @@ def test_help_names_settle(watch):
     assert "--settle" in watch("--help", defaults=False).out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_stopped_while_it_settles_it_says_that_changes_were_seen_and_not_reported(watch):
     _looked(watch)
     kept = watch.file.read_bytes()
