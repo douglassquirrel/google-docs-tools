@@ -368,7 +368,9 @@ the copy that the line before the sharing names.
 
 A copy takes over the sharing of the folder it is in: people the folder is shared with by name can see
 it. A folder that is itself open to anyone with the link, or to a whole organisation, is refused (exit
-5, nothing uploaded), where the account may see how the folder is shared.
+5, nothing uploaded). If how the folder is shared cannot be looked up, nothing is uploaded either (exit 4),
+except where Google says that this account may not see it: then a line on standard error says to look at
+it once. A copy found open to a whole organisation afterwards is told, with exit 4.
 
 ### `replace-picture`: a new picture in place of an old one
 

@@ -90,7 +90,7 @@ def source(args, default_settings):
     return Source(None, picture, args.image_file, folder)
 
 
-def check_folder(session, folder):
+def check_folder(session, folder, progress):
     """Stop unless the upload folder is a folder this account can see, not in the bin, and not
     itself open to more than people by name: a file takes over the sharing of its folder."""
     found = session.describe(folder)
@@ -101,7 +101,12 @@ def check_folder(session, folder):
                    "Nothing was changed." % folder)
     try:
         kinds = {each.get("type") for each in session.sharings(folder)}
-    except google.Answered:  # it may not see who else the folder is shared with: that is usual
+    except google.Answered as error:
+        if error.status not in (403, 404):  # not a refusal to say, but no answer: nobody knows
+            raise
+        progress.say("how the upload folder is shared could not be seen by this account. A copy is open to "
+                     "whoever its folder is open to: look at it once (%s)."
+                     % (found.get("webViewLink") or folder))
         return
     for kind, who in (("anyone", "anyone with the link"), ("domain", "a whole organisation")):
         if kind in kinds:
@@ -214,26 +219,32 @@ def _change_heeding(stops, change, link):
     return None
 
 
-def _open_to_anyone(session, copy):
-    """The ids of the copy's sharings with anyone who has the link."""
-    return [each["id"] for each in session.sharings(copy.id) if each.get("type") == "anyone"]
+def _who_can_see(session, copy):
+    """Whom the copy is open to besides people by name: (the ids of its sharings with anyone who has
+    the link; what is to be said if a whole organisation can see it, which only its folder can have
+    given it, or "")."""
+    found = session.sharings(copy.id)
+    return [each["id"] for each in found if each.get("type") == "anyone"], (
+        "The uploaded copy %s is open to a whole organisation, as its folder is: look at it (%s). %s"
+        % (copy.kept, copy.link, UNSHARE) if any(each.get("type") == "domain" for each in found) else "")
 
 
 def _take_back(session, copy, shared, sleep):
     """Take the sharing back and see that it is gone, trying again for a while, which does no harm.
     Without its id, a sharing with anyone is looked for as long, since Google may still be making
     it. "" once it is seen to be gone; or else what is to be said of the copy."""
-    ids, taken, looks, failed = [shared] if shared else [], False, 0, None
+    ids, wider, taken, looks, failed = [shared] if shared else [], "", False, 0, None
     for wait in WAITS + (None,):
         try:
-            ids = ids or _open_to_anyone(session, copy)
+            if not ids:
+                ids, wider = _who_can_see(session, copy)
             if ids:
                 for each in ids:
                     session.unshare(copy.id, each)
                 taken = True
-                ids = _open_to_anyone(session, copy)
+                ids, wider = _who_can_see(session, copy)
                 if not ids:
-                    return ""
+                    return wider
                 taken, failed = False, "Google still lists it"
             else:
                 looks += 1
@@ -252,7 +263,7 @@ def _take_back(session, copy, shared, sleep):
     if looks and not ids:
         return ("No sharing of the uploaded copy %s with anyone was found in %d looks over %d "
                 "seconds, but Google may still be making it. Look at it once more in a minute: %s. %s"
-                % (copy.kept, looks, sum(WAITS), copy.link, UNSHARE))
+                % (copy.kept, looks, sum(WAITS), copy.link, UNSHARE + (wider and " " + wider)))
     return ("STILL SHARED: as far as is known, the uploaded copy %s is still shared with anyone who "
             "has the link (%s), because taking the sharing back failed: %s. %s"
             % (copy.kept, copy.link, failed.rstrip("."), UNSHARE))

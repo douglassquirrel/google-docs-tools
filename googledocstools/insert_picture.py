@@ -129,7 +129,7 @@ def _run(args, env, send, default_settings, out, clock, sleep, progress):
         name, link = the_document(session, args.document, progress)
         if found.folder is not None:
             progress.step = "looking up the folder"
-            check_folder(session, found.folder)
+            check_folder(session, found.folder, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
         writable(described, args.document)

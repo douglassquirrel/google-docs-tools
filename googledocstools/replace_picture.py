@@ -127,7 +127,7 @@ def _read(args, env, send, folder, progress):
         name, link = the_document(session, args.document, progress)
         if folder is not None:
             progress.step = "looking up the folder"
-            check_folder(session, folder)
+            check_folder(session, folder, progress)
         progress.step = "reading the document"
         return session, name, link, session.document(args.document)
     except google.Unreachable as error:

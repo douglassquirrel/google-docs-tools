@@ -581,7 +581,6 @@ def test_a_folder_shared_with_people_by_name_is_used_and_said(insert, fake):
 FOLDER_SHARING = ("GET", "/drive/v3/files/%s/permissions" % UPLOADS)
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("status", [403, 404])
 def test_a_folder_whose_sharing_this_account_may_not_see_is_used_and_said(insert, fake, status):
     fake.answers[FOLDER_SHARING] = (status, {"error": {"code": status, "message": "Not for you"}})
@@ -591,7 +590,6 @@ def test_a_folder_whose_sharing_this_account_may_not_see_is_used_and_said(insert
     assert "look at it once" in result.err and fake.link(UPLOADS) in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("answer", [
     (503, {"error": {"code": 503, "message": "Try later"}}),
     (429, {"error": {"code": 429, "message": "Too often"}}), (200, {"no": "list"})])
@@ -602,7 +600,6 @@ def test_a_look_at_the_folders_sharing_that_fails_stops_before_the_upload(insert
     assert "looking up the folder" in result.err and "Nothing was changed" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("answer_lost", [False, True])
 def test_a_copy_open_to_an_organisation_through_its_folder_is_never_said_not_to_be_shared(
         insert, fake, answer_lost):
