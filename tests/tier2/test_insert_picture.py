@@ -749,7 +749,7 @@ def test_an_upload_google_gives_no_id_for_is_not_shared_and_the_run_says_so(inse
     assert "nothing was shared and the document was not changed" in result.err
 
 
-@pytest.mark.parametrize("character,said", [("\uf8ff", "U+F8FF"), ("\x07", "U+0007"), ("\r", "U+000D")])
+@pytest.mark.parametrize("character,said", [("\uf8ff", "U+F8FF"), ("\x07", "U+0007"), ("a\rb", "U+000D")])
 def test_a_caption_with_a_character_google_would_drop_is_refused_before_google_is_asked(
         insert, fake, character, said):
     result = insert("--caption", "Made on a Mac %s, *for a check*" % character)
@@ -795,3 +795,9 @@ def test_too_many_requests_is_not_taken_for_a_folder_this_account_may_not_see(in
     result = insert()
     assert result.code == 4 and fake.writes() == []
     assert "looking up the folder" in result.err and "Slow down" in result.err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_caption_with_windows_line_ends_is_two_paragraphs(insert, fake):
+    assert insert("--caption", "Made up.\r\n\r\nFor a check.").code == 0
+    assert [runs[0][0] for runs in fake.paragraphs(DOC_ID)[2:4]] == ["Made up.", "For a check."]

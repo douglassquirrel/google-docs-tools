@@ -146,6 +146,11 @@ def test_settle_waits_while_a_suggestion_still_grows(watch):
 
 # --- snapshots from before -------------------------------------------------------------------
 
+TOLD_UNKNOWN = (
+    "watch-doc: the last look was made before watch-doc kept suggestions, footnotes, pictures and the "
+    "words of comments: changes to those are told from this look on.\n")
+
+
 def _without_details(watch):
     first, seen, text = watch.file.read_text(encoding="utf-8").split("\n", 2)
     kept = json.loads(seen)
@@ -153,14 +158,14 @@ def _without_details(watch):
     watch.file.write_text("\n".join([first, json.dumps(kept), text]), encoding="utf-8")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_snapshot_from_before_makes_nothing_new_and_says_what_it_did_not_keep(watch, fake):
     _noted(watch, fake, " Jo Bloggs.")
     watch.comments([_comment("c1", replies=[_reply("r1")])])
     assert watch().code == 0
     _without_details(watch)
-    assert watch().out == _first_line("nothing new") + (
-        "The last look was made before watch-doc kept suggestions, footnotes, pictures and the "
-        "words of comments: changes to those are told from this look on.\n")
+    result = watch()
+    assert result.out == _first_line("nothing new") and result.err == TOLD_UNKNOWN
     _noted(watch, fake, " Jo Blogs.")
     assert "1 footnote changed" in watch().out
 
@@ -200,3 +205,52 @@ def test_a_suggestion_over_two_paragraphs_keeps_their_words_apart(watch):
     _looked(watch, ["One.", "Two.", "Three."])
     watch.document([[("One.", {DELETED: ["s1"]})], [("Two", {DELETED: ["s1"]}), (".", {})], "Three."])
     assert 'suggested deletion of "One. / Two"  in: One.\n' in watch().out
+
+
+STRUCK = [[("The first paragraph.", {DELETED: ["s1"]})]] + PLAIN[1:]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("settle", [(), ("--settle", "60")])
+def test_a_wait_begun_from_a_snapshot_from_before_says_so_at_once_and_only_once(watch, settle):
+    _looked(watch, PLAIN)
+    _without_details(watch)
+    result = watch("--wait", "--every", "60", "--for", "180", *settle)
+    assert result.code == 6 and result.err == TOLD_UNKNOWN
+    assert watch("--wait", "--every", "60", "--for", "60", *settle).err == ""
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("settle", [(), ("--settle", "60")])
+def test_news_during_a_wait_begun_from_a_snapshot_from_before_is_told(watch, settle):
+    _looked(watch, PLAIN)
+    _without_details(watch)
+    watch.time.then[1] = lambda: watch.document(STRUCK)
+    result = watch("--wait", "--every", "60", "--for", "600", *settle)
+    assert result.code == 0 and result.err == TOLD_UNKNOWN
+    assert 'suggested deletion of "The first paragraph."' in result.out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_settling_wait_that_is_stopped_leaves_what_it_first_saw_for_the_next_run(watch):
+    _looked(watch, PLAIN)
+    _without_details(watch)
+    text = watch.file.read_text(encoding="utf-8").split("\n", 2)[2]
+
+    def stopped():
+        raise KeyboardInterrupt
+
+    watch.time.then = {1: lambda: watch.document(STRUCK), 2: stopped}
+    assert watch("--wait", "--every", "60", "--for", "600", "--settle", "60").code == 130
+    assert watch.file.read_text(encoding="utf-8").split("\n", 2)[2] == text
+    result = watch()
+    assert result.err == "" and "suggested deletion" in result.out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_dry_run_from_a_snapshot_from_before_says_so_once_and_saves_nothing(watch):
+    _looked(watch, PLAIN)
+    _without_details(watch)
+    kept = watch.file.read_bytes()
+    result = watch("--wait", "--every", "60", "--for", "180", "--settle", "60", "--dry-run")
+    assert result.err == TOLD_UNKNOWN and watch.file.read_bytes() == kept
