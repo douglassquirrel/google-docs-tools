@@ -366,6 +366,15 @@ def picture_widths(described):
             if "inlineObjectElement" in element]
 
 
+def picture_ids(described):
+    """Google's id for each picture, in the order picture_places() gives them. It stays the same
+    while the picture is in the document (seen 25 December 2026), as its number does not."""
+    return [element["inlineObjectElement"]["inlineObjectId"]
+            for structural in _paragraphs_in(described["body"]["content"])
+            for element in structural["paragraph"]["elements"]
+            if "inlineObjectElement" in element]
+
+
 def replacing(index, uri, width, link):
     """The requests that put a new picture in place of the one at index, at this width, with
     this link (None for none). Taken out and put in, not Google's replaceImage, which crops the

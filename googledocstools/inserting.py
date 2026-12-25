@@ -13,6 +13,7 @@ from googledocstools.document import CLEARED as LOOK
 from googledocstools.document import find, paragraphs, units
 from googledocstools.editing import stretches, under_a_suggestion
 from googledocstools.markup import MarkupError, inline
+from googledocstools.text import dropped
 
 # Taken off new text, so it has the look its paragraph's kind gives: all but a link are what
 # Google's own text style holds, the font and its size included.
@@ -32,7 +33,6 @@ Anchor = namedtuple("Anchor", "start end bullet text following")
 HEADING = re.compile(r"(#+)(?:\s+(.*))?$")
 ITEM = re.compile(r"-(?:\s+(.*))?$")
 NUMBERED = re.compile(r"\d+\.\s")
-DROPPED = re.compile("[\x00-\x08\x0b-\x1f\ue000-\uf8ff]")  # what Google strips from text put in
 
 
 class ContentError(Exception):
@@ -173,8 +173,8 @@ def parse_content(text):
 
     blocks = []  # [kind, item, [(line number, words)], open to more lines]
     for number, line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
-        for character in DROPPED.findall(line):
-            fault(number, "a character Google would drop (U+%04X)" % ord(character))
+        for character in dropped(line):
+            fault(number, character)
         words = line.strip()
         heading, item = HEADING.match(words), ITEM.match(words)
         if not words:

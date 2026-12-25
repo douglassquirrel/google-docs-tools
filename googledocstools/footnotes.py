@@ -10,8 +10,8 @@ from collections import namedtuple
 
 from googledocstools.document import find, paragraphs, units
 from googledocstools.editing import stretches, under_a_suggestion
-from googledocstools.inserting import DROPPED
 from googledocstools.markup import MarkupError, inline, render
+from googledocstools.text import dropped
 
 AROUND_LISTED = 6  # words shown before a footnote's mark when the footnotes are listed
 
@@ -100,10 +100,8 @@ def parse_text(text):
         raise TextError("--text needs the footnote's words.")
     if "\n" in text or "\r" in text:
         raise TextError("--text: a footnote here is one paragraph, with no line break.")
-    dropped = DROPPED.search(text)
-    if dropped:
-        raise TextError("--text: it holds a character Google would drop (U+%04X)."
-                        % ord(dropped.group()))
+    for character in dropped(text):
+        raise TextError("--text: it holds %s." % character)
     try:
         return inline([(1, text.strip())])
     except MarkupError as error:

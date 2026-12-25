@@ -75,7 +75,6 @@ def test_find_and_replace_the_same_but_for_the_unicode_form_change_nothing():
 DROPPED = "\uf8ff"  # the Apple sign, as a Mac types it with Option-Shift-K
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("character,said", [
     (DROPPED, "U+F8FF"), ("\x07", "U+0007"), ("\ue000", "U+E000")])
 def test_new_words_with_a_character_google_would_drop_are_a_fault(character, said):

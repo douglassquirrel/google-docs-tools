@@ -38,6 +38,7 @@ from googledocstools.putting import (
     source,
     upload_name,
 )
+from googledocstools.text import dropped
 
 COMMAND = "insert-picture"
 WIDTH = 220  # points, as insert-weekly-image
@@ -97,6 +98,8 @@ def _caption(text):
     if text is None:
         return []
     try:
+        for character in dropped(text):
+            raise MarkupError("it holds %s" % character)
         return parse(text)
     except MarkupError as error:
         raise Stop(USAGE, "--caption: %s. Nothing was changed." % error)

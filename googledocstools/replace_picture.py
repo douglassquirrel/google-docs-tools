@@ -29,7 +29,7 @@ from googledocstools.cli import (
     the_document,
     writable,
 )
-from googledocstools.document import picture_places, picture_widths, replacing
+from googledocstools.document import picture_ids, picture_places, picture_widths, replacing
 from googledocstools.notes import beginning
 from googledocstools.putting import (
     add_source_arguments,
@@ -43,11 +43,14 @@ from googledocstools.putting import (
 COMMAND = "replace-picture"
 
 
-def _number(text):
-    """An argparse type: a picture's number, 1 or more."""
-    if not re.fullmatch("[0-9]+", text) or int(text) < 1:
-        raise argparse.ArgumentTypeError("%r is not a picture's number, 1 or more" % text)
-    return int(text)
+def _picture(text):
+    """An argparse type: a picture's id as --list prints it, or its number, 1 or more."""
+    if re.fullmatch("[0-9]+", text) and int(text) >= 1:
+        return int(text)
+    if not re.fullmatch(r"[A-Za-z]\S*", text):
+        raise argparse.ArgumentTypeError(
+            "%r is neither a picture's id, as --list prints it, nor its number, 1 or more" % text)
+    return text
 
 
 def _parser():
@@ -56,8 +59,9 @@ def _parser():
         description="List a Google Doc's pictures, or put a new picture in place of one of them, "
         "keeping its link and its width and everything around it, the caption under it "
         "included. It changes that one picture and nothing else.",
-        epilog="Pictures are numbered from 1 in the order they come in the document, as --list "
-        "prints them. From a file, the new picture is uploaded into the folder (--folder, or the "
+        epilog="Pictures are numbered from 1 in the order they come in the document, and have an id that "
+        "stays theirs when others are put in or taken out: --list prints both. From a file, the new "
+        "picture is uploaded into the folder (--folder, or the "
         "setting UPLOAD_FOLDER_ID), shared with anyone who has the link only while it goes in, "
         "then unshared and kept there; if the sharing cannot be taken back the run fails, saying "
         "so: open the copy in Drive, Share, General access, Restricted. From an address, Google "
@@ -69,7 +73,8 @@ def _parser():
         "settings or picture file, or no folder; 3 cannot sign in to Google; 4 Google could not "
         "be reached or answered with an error (a picture it cannot fetch, the document changed "
         "meanwhile), or the sharing could not be taken back; 5 there is no such document, "
-        "folder or picture, or Google does not say the old picture's width and --width is not "
+        "folder or picture, or a number was given among several pictures (the message gives the id), or "
+        "Google does not say the old picture's width and --width is not "
         "given.",
     )
     parser.add_argument(
@@ -79,7 +84,8 @@ def _parser():
         "--list", action="store_true",
         help="print the pictures, numbered, with their width, address, link and the text after")
     parser.add_argument(
-        "--picture", metavar="N", type=_number, help="the number of the picture to replace")
+        "--picture", metavar="ID", type=_picture,
+        help="the picture to replace: its id, as --list prints it (kix.…), or 1 for an only picture")
     add_source_arguments(parser)
     parser.add_argument(
         "--width", metavar="POINTS", type=points,
@@ -94,16 +100,16 @@ def _parser():
 
 
 def _flags(args):
-    """Stop unless the flags go together: --list alone, or --picture N with a picture."""
+    """Stop unless the flags go together: --list alone, or --picture with a picture to put in."""
     if args.list:
         for flag, given in (("--picture", args.picture), ("--image-file", args.image_file),
                             ("--image-url", args.image_url), ("--width", args.width),
                             ("--folder", args.folder), ("--dry-run", args.dry_run or None)):
             if given is not None:
                 raise Stop(USAGE, "--list goes alone: %s is for replacing a picture, with "
-                           "--picture N." % flag)
+                           "--picture ID." % flag)
     elif args.picture is None:
-        raise Stop(USAGE, "Give --list to see the pictures, or --picture N to replace one.")
+        raise Stop(USAGE, "Give --list to see the pictures, or --picture ID to replace one.")
 
 
 def _about(width, place):
@@ -116,6 +122,30 @@ def _about(width, place):
     if place.after.strip():
         parts.append('then "%s"' % beginning(place.after))
     return parts
+
+
+def _chosen(picture, ids, places, widths, name):
+    """The number of the picture to replace, from its id, or from its number where it is the only one;
+    or stop: a number alone is no proof of which picture was meant, since one put in or taken out
+    above it changes it."""
+    counted = "%d picture%s" % (len(ids), "" if len(ids) == 1 else "s")
+    if isinstance(picture, int):
+        if picture > len(ids):
+            raise Stop(UNEXPECTED, "The document %r has %s, so there is no picture %d: "
+                       "replace-picture DOC --list lists them. Nothing was changed." % (
+                           name, counted, picture))
+        if len(ids) > 1:
+            raise Stop(UNEXPECTED, "The document %r has %s, and a number changes when one is put in "
+                       "or taken out above it. Nothing was changed. picture %d is now the one %s. If "
+                       "that is the one meant, give its id: --picture %s" % (
+                           name, counted, picture, ", ".join(
+                               _about(widths[picture - 1], places[picture - 1])), ids[picture - 1]))
+        return picture
+    if ids.count(picture) != 1:
+        raise Stop(UNEXPECTED, "The document %r has %s picture%s with the id %s: replace-picture DOC "
+                   "--list lists them. Nothing was changed." % (
+                       name, ids.count(picture) or "no", "s" if ids.count(picture) else "", picture))
+    return ids.index(picture) + 1
 
 
 def _read(args, env, send, folder, progress):
@@ -150,20 +180,18 @@ def _run(args, env, send, default_settings, out, clock, sleep, progress):
     if args.list:
         lines = ["%d picture%s in %s" % (len(places), "" if len(places) == 1 else "s", name)
                  if places else "No pictures in %s" % name]
-        lines += ["%d. %s" % (number, ", ".join(_about(width, place)))
-                  for number, (place, width) in enumerate(zip(places, widths), start=1)]
+        lines += ["%d. %s, id %s" % (number, ", ".join(_about(width, place)), each)
+                  for number, (place, width, each) in enumerate(
+                      zip(places, widths, picture_ids(described)), start=1)]
         out.write("\n".join(lines) + "\n")
         return OK
-    if args.picture > len(places):
-        raise Stop(UNEXPECTED, "The document %r has %d picture%s, so there is no picture %d: "
-                   "replace-picture DOC --list lists them. Nothing was changed." % (
-                       name, len(places), "" if len(places) == 1 else "s", args.picture))
-    place, old_width = places[args.picture - 1], widths[args.picture - 1]
+    number = _chosen(args.picture, picture_ids(described), places, widths, name)
+    place, old_width = places[number - 1], widths[number - 1]
     width = args.width if args.width is not None else old_width
     if width is None:
         raise Stop(UNEXPECTED, "Google does not say how wide picture %d is, so give --width "
-                   "POINTS. Nothing was changed." % args.picture)
-    gone = "picture %d, %s" % (args.picture, ", ".join(_about(None, place)[1:]))
+                   "POINTS. Nothing was changed." % number)
+    gone = "picture %d, %s" % (number, ", ".join(_about(None, place)[1:]))
     copy_name = upload_name(name, clock, found.path) if found.path else None
     details = "Width: %g pt\n" % width + ("Picture link: %s\n" % place.link if place.link else "")
     lines = "Document: %s\nLink: %s\n%s: %s\nPicture: %s\n" % (

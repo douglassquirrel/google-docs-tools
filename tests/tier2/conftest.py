@@ -325,7 +325,8 @@ def replace(fake, env, tmp_path, capsys):
     from tests.conftest import PICTURE
 
     run = _picture_runner(replace_picture, fake, env, tmp_path, capsys,
-                          lambda file: ["--picture", "2", "--image-file", str(file)])
+                          lambda file: ["--picture", "picture:https://img.example/two.png@165xNone",
+                                        "--image-file", str(file)])
 
     def picture(uri, width, link=None):
         look = {"picture": {"uri": uri, "width": width, "unit": "PT", "height": None}}

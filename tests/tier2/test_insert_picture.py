@@ -748,7 +748,6 @@ def test_an_upload_google_gives_no_id_for_is_not_shared_and_the_run_says_so(inse
     assert "nothing was shared and the document was not changed" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("character,said", [("\uf8ff", "U+F8FF"), ("\x07", "U+0007"), ("\r", "U+000D")])
 def test_a_caption_with_a_character_google_would_drop_is_refused_before_google_is_asked(
         insert, fake, character, said):

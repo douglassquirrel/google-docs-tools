@@ -4,6 +4,8 @@ import json
 import unicodedata
 from collections import namedtuple
 
+from googledocstools.text import dropped
+
 KEYS = ("id", "where", "find", "replace", "occurrence", "why")
 
 
@@ -45,6 +47,8 @@ def _faults(item):
             faults.append('"%s" holds a line break; an edit must stay within one paragraph' % key)
         if value is not None and "\t" in value:
             faults.append('"%s" holds a tab, which an edit here cannot make' % key)
+    if replace is not None:
+        faults += ['"replace" holds %s' % each for each in dropped(replace.replace("\r", ""))]
     if item.get("where", "body") != "body":
         faults.append('"where" may only be body here: a Google Doc\'s notes are not edited')
     occurrence = item.get("occurrence", 1)

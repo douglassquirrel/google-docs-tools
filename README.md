@@ -376,22 +376,27 @@ it once. A copy found open to a whole organisation afterwards is told, with exit
 ### `replace-picture`: a new picture in place of an old one
 
     replace-picture DOC --list
-    replace-picture DOC --picture N (--image-file FILE | --image-url URL) [--width POINTS] [--folder ID]
+    replace-picture DOC --picture ID (--image-file FILE | --image-url URL) [--width POINTS] [--folder ID]
                     [--settings FILE] [--dry-run] [--timeout SECONDS]
 
 `--list` prints the pictures, numbered in the order they come in the document, and reads only:
 
     3 pictures in My book
-    1. 220 pt wide, from https://img.example/one.png, then "A caption under it."
-    2. 165 pt wide, from https://img.example/two.png, linked to https://v.example/two, then "Another caption."
-    3. width not given
+    1. 220 pt wide, from https://img.example/one.png, then "A caption under it.", id kix.a1b2c3
+    2. 165 pt wide, from https://img.example/two.png, linked to https://v.example/two, then "Another caption.", id kix.d4e5f6
+    3. width not given, id kix.g7h8i9
 
-`--picture N` puts the new picture in place of picture N, at its width unless `--width` is given,
+`--picture ID` puts the new picture in place of the one with that id, at its width unless `--width` is given,
 with its link, in one change: the old picture is taken out and the new one put in at the same place,
 so the caption under it and its paragraph's alignment stay as they were. (Google's own way of
 swapping a picture crops the new one to the old one's shape.) The new picture's height follows its
 own shape. A picture from a file is uploaded and shared just as for `insert-picture`; `--dry-run`
 says which picture would go and changes nothing.
+
+A picture's id is Google's own, and stays the same while the picture is in the document; its number changes
+when another is put in or taken out above it. So a number alone (`--picture 3`) is refused among several
+pictures, exit 5, and the message says which picture has that number now and gives its id; for an only
+picture `--picture 1` is enough. The new picture has an id of its own: list again before replacing it.
 
 ### `count-doc`: the words in each chapter
 
@@ -1056,6 +1061,12 @@ lists are still to come.
   document's table of contents lists. If it told you so before, look before you put them in again.
 - 25 December 2026: a document of which Google gives no revision is not changed (exit 5). Before, the
   change was sent without the guard against somebody else's edits meanwhile.
+- 25 December 2026: `replace-picture --list` ends each line with the picture's id, and `--picture` takes that
+  id. A number alone is refused among several pictures (exit 5; the message gives the id): a picture put in
+  above since the list would have made it another one.
+- 25 December 2026: a character that Google would drop (the Apple sign, a control character) is refused in
+  `insert-picture --caption` and in the `replace` of an edits file, as it was already in new paragraphs and
+  footnotes (exit 2). Before, what came after it was put, or styled, a place too far.
 - 25 December 2026: every command that is stopped (Ctrl-C, `kill`, a time limit, a closed window), or ends on
   a fault nobody foresaw, says so in plain words, with what is known of the document. Before, most ended in a
   traceback, also partway through a write: `insert-footnote`, stopped between its two changes, left an empty
