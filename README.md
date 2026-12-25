@@ -267,7 +267,7 @@ With a snapshot it compares and prints only what changed, in these parts, each l
 | `--timeout SECONDS` | How long to wait for each answer from Google. Default 30. |
 
 A snapshot made before 25 December 2026 holds no suggestions, footnotes, pictures or words of comments: the
-first look after it says so, and changes to those are told from then on.
+first look after it says so on standard error, `--wait` or not, and changes to those are told from then on.
 
 The snapshot holds the document's text and its comments' words, so it is written readable by its owner alone. It is written
 beside FILE and moved into place after the look is printed, so a failure leaves the old one, and is
@@ -1078,7 +1078,7 @@ lists are still to come.
 - 25 December 2026: `watch-doc` also tells of suggestions made, accepted or refused, a footnote's text,
   pictures put in, taken out or replaced, and comments and replies edited or deleted, in parts of their own
   (`== Suggestions ==`, `== Footnotes ==`, `== Pictures ==`) and in the summary line. Before, it said
-  "nothing new" of these. The first look after a snapshot from before says that it did not hold them. A
+  "nothing new" of these. The first look after a snapshot from before says on standard error that it did not hold them. A
   snapshot made from now on is not for an older copy of this command.
 
 ## Contributing

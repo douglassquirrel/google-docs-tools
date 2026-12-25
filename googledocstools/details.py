@@ -15,7 +15,7 @@ KINDS = {"suggestedInsertionIds": "insertion", "suggestedDeletionIds": "deletion
 NOT_TEXT = {"inlineObjectElement": "a picture", "footnoteReference": "a footnote mark",
             "person": "a person chip", "richLink": "a link chip", "equation": "an equation",
             "horizontalRule": "a rule", "pageBreak": "a page break"}
-UNKNOWN = ("The last look was made before watch-doc kept suggestions, footnotes, pictures and the "
+UNKNOWN = ("the last look was made before watch-doc kept suggestions, footnotes, pictures and the "
            "words of comments: changes to those are told from this look on.")
 
 # What changed: a list of (title, lines), the lines about comments, and how much of each kind, as
@@ -98,9 +98,9 @@ def _edited(old, new):
 
 
 def _comment_changes(before, now, state_before, state_now):
-    """The lines about comments and replies edited or deleted, and how many of each. before is
-    None where the words were not kept."""
-    said, lines, counts = before or {}, [], [0, 0, 0, 0]
+    """The lines about comments and replies edited or deleted, and how many of each. A comment that
+    was gone before its words were kept is told without them."""
+    said, lines, counts = before, [], [0, 0, 0, 0]
 
     def edited(which, each, named):
         if each in said and _edited(said[each], now[each]):
@@ -127,27 +127,26 @@ def _comment_changes(before, now, state_before, state_now):
 
 
 def changes(before, now, state_before, state_now):
-    """What changed since before, both as kept() gives them (before None: not known), and the
+    """What changed since before, both as kept() gives them, and the
     comments' states as snapshot.comment_state() gives them."""
-    then = before or now
-    was, are = then["suggestions"], now["suggestions"]
+    was, are = before["suggestions"], now["suggestions"]
     fresh = [key for key in are if key not in was or was[key][0] != are[key][0]]
     gone = [key for key in was if key not in are]
     suggestions = ["suggested " + _suggestion(key, are[key]) for key in fresh] + [
         "no longer suggested, so accepted or refused: " + _suggestion(key, was[key])
         for key in gone]
-    was, are = then["footnotes"], now["footnotes"]
+    was, are = before["footnotes"], now["footnotes"]
     footnotes = ['changed, after "%s": %s' % (are[each][1], word_diff(was[each][0], are[each][0]))
                  for each in are if each in was and _edited(was[each][0], are[each][0])]
     footnotes += ['new, after "%s": %s' % (are[each][1], are[each][0])
                   for each in are if each not in was]
     footnotes += ['gone, after "%s": %s' % (was[each][1], was[each][0])
                   for each in was if each not in are]
-    was, are = then["pictures"], now["pictures"]
+    was, are = before["pictures"], now["pictures"]
     pictures = ["new: " + are[each] for each in are if each not in was] + [
         "gone: " + was[each] for each in was if each not in are]
     comments, (edited, replies, deleted, replies_gone) = _comment_changes(
-        before and before["said"], now["said"], state_before, state_now)
+        before["said"], now["said"], state_before, state_now)
     return Changes(
         [("Suggestions", suggestions), ("Footnotes", footnotes), ("Pictures", pictures)], comments,
         [(len(fresh), "new suggestion", "new suggestions"),

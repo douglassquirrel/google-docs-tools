@@ -158,7 +158,6 @@ def _without_details(watch):
     watch.file.write_text("\n".join([first, json.dumps(kept), text]), encoding="utf-8")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_snapshot_from_before_makes_nothing_new_and_says_what_it_did_not_keep(watch, fake):
     _noted(watch, fake, " Jo Bloggs.")
     watch.comments([_comment("c1", replies=[_reply("r1")])])
@@ -210,7 +209,6 @@ def test_a_suggestion_over_two_paragraphs_keeps_their_words_apart(watch):
 STRUCK = [[("The first paragraph.", {DELETED: ["s1"]})]] + PLAIN[1:]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("settle", [(), ("--settle", "60")])
 def test_a_wait_begun_from_a_snapshot_from_before_says_so_at_once_and_only_once(watch, settle):
     _looked(watch, PLAIN)
@@ -220,7 +218,6 @@ def test_a_wait_begun_from_a_snapshot_from_before_says_so_at_once_and_only_once(
     assert watch("--wait", "--every", "60", "--for", "60", *settle).err == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("settle", [(), ("--settle", "60")])
 def test_news_during_a_wait_begun_from_a_snapshot_from_before_is_told(watch, settle):
     _looked(watch, PLAIN)
@@ -231,7 +228,6 @@ def test_news_during_a_wait_begun_from_a_snapshot_from_before_is_told(watch, set
     assert 'suggested deletion of "The first paragraph."' in result.out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_settling_wait_that_is_stopped_leaves_what_it_first_saw_for_the_next_run(watch):
     _looked(watch, PLAIN)
     _without_details(watch)
@@ -247,7 +243,6 @@ def test_a_settling_wait_that_is_stopped_leaves_what_it_first_saw_for_the_next_r
     assert result.err == "" and "suggested deletion" in result.out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_from_a_snapshot_from_before_says_so_once_and_saves_nothing(watch):
     _looked(watch, PLAIN)
     _without_details(watch)
@@ -256,7 +251,6 @@ def test_a_dry_run_from_a_snapshot_from_before_says_so_once_and_saves_nothing(wa
     assert result.err == TOLD_UNKNOWN and watch.file.read_bytes() == kept
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_news_during_a_dry_run_that_waits_from_a_snapshot_from_before_is_told(watch):
     _looked(watch, PLAIN)
     _without_details(watch)

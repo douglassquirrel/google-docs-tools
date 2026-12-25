@@ -797,7 +797,6 @@ def test_too_many_requests_is_not_taken_for_a_folder_this_account_may_not_see(in
     assert "looking up the folder" in result.err and "Slow down" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_caption_with_windows_line_ends_is_two_paragraphs(insert, fake):
     assert insert("--caption", "Made up.\r\n\r\nFor a check.").code == 0
     assert [runs[0][0] for runs in fake.paragraphs(DOC_ID)[2:4]] == ["Made up.", "For a check."]

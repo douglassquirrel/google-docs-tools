@@ -97,6 +97,7 @@ def _caption(text):
     """The caption's paragraphs, or stop."""
     if text is None:
         return []
+    text = text.replace("\r\n", "\n")
     try:
         for character in dropped(text):
             raise MarkupError("it holds %s" % character)

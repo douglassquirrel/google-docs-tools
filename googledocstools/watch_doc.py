@@ -142,7 +142,8 @@ def _parser():
     parser.add_argument(
         "--timeout", metavar="SECONDS", type=seconds, default=30,
         help="how long to wait for each answer from Google (default: 30)")
-    parser.set_defaults(tab_told=False)  # whether a run has said yet which tab it reads
+    # Whether a run has said yet which tab it reads; and the details its first look saw, if needed.
+    parser.set_defaults(tab_told=False, first_details=None)
     return parser
 
 
@@ -235,8 +236,6 @@ def _later_look(before, now, found):
                         ("Notes gone", _noted(gone)), ("Comments", compared.lines + more.comments)):
         if part:
             lines += ["== %s ==" % title] + part
-    if before.also is None:
-        lines.append(details.UNKNOWN)
     return lines, snapshot.anything_new(*counts)
 
 
@@ -281,6 +280,18 @@ def _keep(args, now):
         _save(args.snapshot, snapshot.make(now))
 
 
+def _with_details(args, before, now):
+    """The snapshot before, whole. One made before the details were kept takes those that the first
+    look of this run sees, so that what changes from there on is told; it is said once that they do
+    not come from the snapshot."""
+    if before.also is not None:
+        return before
+    if args.first_details is None:
+        sys.stderr.write("%s: %s\n" % (COMMAND, details.UNKNOWN))
+        args.first_details = now.also
+    return before._replace(also=args.first_details)
+
+
 def _look(args, env, send, markers, out, clock, progress):
     """One look: printed if anything is new (always, without --wait), the snapshot saved after.
     Whether anything was new; a first look always is."""
@@ -289,7 +300,7 @@ def _look(args, env, send, markers, out, clock, progress):
     if before is None:
         lines, new = _first_look(now.taken, found, document, markers, args.dry_run), True
     else:
-        lines, new = _later_look(before, now, found)
+        lines, new = _later_look(_with_details(args, before, now), now, found)
     if new or not args.wait:
         out.write("\n".join(lines) + "\n")
         out.flush()
@@ -311,6 +322,9 @@ def _settling(args, env, send, markers, out, clock, sleep, every, for_, progress
         except Stop as stop:
             raise Stop(stop.code, stop.message + (UNREPORTED if previous is not None else ""))
         looks += 1
+        if base.also is None:
+            base = _with_details(args, base, now)
+            _keep(args, base)  # should this run end with nothing to report, the next one has them
         lines, new = _later_look(base, now, found)
         seen = now._replace(taken="")  # two looks at the same thing are not the same for their time
         # The next look: --settle seconds on while something is new; otherwise the next on the
