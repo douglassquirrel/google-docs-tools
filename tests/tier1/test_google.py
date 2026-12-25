@@ -348,3 +348,11 @@ def test_a_change_with_no_revision_is_never_sent(fake, revision):
     with pytest.raises(ValueError):
         session.change_document("doc-1", [], revision)
     assert fake.writes() == []
+
+
+def test_a_document_described_without_its_tabs_is_an_error_and_not_an_empty_document(fake):
+    session = signed_in(fake)
+    session.send = lambda *a: (200, b'{"documentId": "doc-1"}')
+    with pytest.raises(google.Answered) as raised:
+        session.document("doc-1")
+    assert "without the document's tabs" in str(raised.value)

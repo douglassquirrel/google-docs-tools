@@ -365,14 +365,15 @@ def _last(fake):
     return fake.calls[-1]["method"], fake.calls[-1]["path"]
 
 
-@pytest.mark.parametrize("error", [FAULT, SystemExit(9)])
-def test_a_change_that_breaks_is_unshared_and_still_ends_the_run(insert, fake, error):
-    fake.instead[CHANGE] = _raises(error)
-    with pytest.raises(type(error)) as raised:
-        insert()
-    assert raised.value is error
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_change_that_breaks_is_unshared_and_told_in_plain_words(insert, fake):
+    fake.instead[CHANGE] = _raises(FAULT)
+    result = insert()
+    assert result.code == 5 and result.out == ""
     assert fake.writes() == _from_file_writes()
     assert fake.files["upload-1"]["permissions"] == []
+    assert "a fault this command does not expect (RuntimeError('an invented fault'))" in result.err
+    assert "may or may not be in the document" in result.err and "kept, not shared" in result.err
 
 
 @pytest.mark.parametrize("number,code", ENDINGS)
@@ -469,11 +470,12 @@ def test_only_the_sharing_with_anyone_is_taken_back_when_its_id_is_not_known(ins
     assert [each["id"] for each in fake.files["upload-1"]["permissions"]] == ["person-1"]
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_an_unforeseen_fault_while_sharing_still_ends_with_the_sharing_taken_back(insert, fake):
     fake.instead[SHARE] = _done_then(fake, FAULT)
-    with pytest.raises(RuntimeError) as raised:
-        insert()
-    assert raised.value is FAULT
+    result = insert()
+    assert result.code == 5 and "RuntimeError('an invented fault')" in result.err
+    assert "The document was not changed" in result.err and "kept, not shared" in result.err
     assert fake.files["upload-1"]["permissions"] == []
 
 

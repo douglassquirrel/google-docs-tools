@@ -709,3 +709,21 @@ def test_settle_that_makes_no_sense_is_exit_2_and_nothing_is_contacted(watch, fa
 
 def test_help_names_settle(watch):
     assert "--settle" in watch("--help", defaults=False).out
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_stopped_while_it_settles_it_says_that_changes_were_seen_and_not_reported(watch):
+    _looked(watch)
+    kept = watch.file.read_bytes()
+
+    def stopped():
+        raise KeyboardInterrupt
+
+    watch.document(["Quite another text."])
+    watch.time.then[1] = stopped
+    result = watch("--wait", "--every", "60", "--for", "600", "--settle", "30")
+    assert (result.code, result.out) == (130, "")
+    assert result.err == (
+        "watch-doc: stopped; the snapshot of the last look is kept. Changes were seen and not "
+        "reported; the snapshot was not moved on, so the next run reports them.\n")
+    assert watch.file.read_bytes() == kept
