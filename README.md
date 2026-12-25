@@ -893,8 +893,11 @@ documents: `insert-picture` from a file, with a caption, a link and a width; `re
 an address; each uploaded copy was left shared with its owner alone. On 25 December 2026
 `replace-picture` was stopped by Ctrl-C, TERM and a closed window's signal while the copy was being
 shared, while the picture went in and while the sharing was taken back, and by a TERM to the command
-that ran it: each time the copy was left shared with its owner alone. A real `--add` and real lists
-are still to come.
+that ran it: each time the copy was left shared with its owner alone. The same day, with the copy's
+sharings listed at Google after each: Google's answer to the sharing thrown away, Ctrl-\\, Ctrl-Z, a
+terminal really closed, and the network cut for ten seconds: the copy its owner's alone each time. With
+the network cut for a minute, `STILL SHARED` with the link, exit 4, as it was. A real `--add` and real
+lists are still to come.
 
 ## Known limitations
 
