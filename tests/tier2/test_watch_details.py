@@ -254,3 +254,12 @@ def test_a_dry_run_from_a_snapshot_from_before_says_so_once_and_saves_nothing(wa
     kept = watch.file.read_bytes()
     result = watch("--wait", "--every", "60", "--for", "180", "--settle", "60", "--dry-run")
     assert result.err == TOLD_UNKNOWN and watch.file.read_bytes() == kept
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_news_during_a_dry_run_that_waits_from_a_snapshot_from_before_is_told(watch):
+    _looked(watch, PLAIN)
+    _without_details(watch)
+    watch.time.then[1] = lambda: watch.document(STRUCK)
+    result = watch("--wait", "--every", "60", "--for", "600", "--dry-run")
+    assert result.code == 0 and result.err == TOLD_UNKNOWN and "suggested deletion" in result.out
