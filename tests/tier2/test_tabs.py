@@ -61,15 +61,24 @@ def test_a_command_that_writes_refuses_an_only_tab_that_is_not_the_one_named(run
 
 
 @pytest.mark.parametrize("run", READS, ids=[name for name, _ in READS], indirect=True)
-@pytest.mark.parametrize("document,told", [
-    (DOC_ID, ""), (ADDRESS + "?tab=t.0", ""),
-    (ADDRESS + "?tab=t.abc", ', and not "Draft two", which the address names'),
-    (ADDRESS + "?tab=t.gone", ", and not t.gone, which the address names and is not there")])
-def test_a_command_that_reads_says_which_tab_it_read_and_of_how_many(run, fake, document, told):
+@pytest.mark.parametrize("document", [DOC_ID, ADDRESS, ADDRESS + "?tab=t.0"])
+def test_a_command_that_reads_says_which_tab_it_read_and_of_how_many(run, fake, document):
     result = run(document)
     assert result.code in (0, 1) and fake.writes() == []
     assert result.err.split(": ", 1)[1] == (
-        'only the first tab of the document\'s 3, "Draft one", was read%s.\n' % told)
+        'only the first tab of the document\'s 3, "Draft one", was read.\n')
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("run", READS, ids=[name for name, _ in READS], indirect=True)
+@pytest.mark.parametrize("tabs,named,told", [
+    (TABS, "t.abc", 'names the tab "Draft two"'),
+    (TABS, "t.gone", "names a tab that is not in the document (t.gone)"),
+    (None, "t.gone", "names a tab that is not in the document (t.gone)")])
+def test_a_command_that_reads_refuses_the_address_of_another_tab(run, tabs, named, told):
+    result = run(ADDRESS + "?tab=" + named, tabs=tabs)
+    assert result.code == 5 and result.out == ""
+    assert told in result.err and ADDRESS + "?tab=t.0" in result.err
 
 
 @pytest.mark.parametrize("run", READS, ids=[name for name, _ in READS], indirect=True)
