@@ -300,3 +300,15 @@ def test_new_paragraphs_never_keep_the_page_break_of_the_heading_they_go_in_befo
     assert [spec.runs[0][0] for spec in paragraphs if isinstance(spec, Para)
             and (spec.style.get("pageBreakBefore") or spec.style.get("keepWithNext"))] == [
         "Chapter 1", "Chapter 2"]
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_paragraphs_put_in_after_one_with_a_footnote_mark_are_said_to_be_there(put, fake):
+    from tests.conftest import FOOTNOTE
+
+    fake.add_document(DOC_ID, "A draft for tests", ["root"], [
+        [("The first paragraph", {}), (FOOTNOTE, {"footnote": "note-1"}), (" with a note.", {})],
+        "The end."], footnotes={"note-1": [" A note."]})
+    result = put("--after", "first paragraph")
+    assert (result.code, result.err) == (0, "")
+    assert "NOT in the document" not in result.out

@@ -161,6 +161,7 @@ def test_a_refused_sign_in_code_is_a_refused_sign_in(fake):
             CLIENT_ID, CLIENT_SECRET, "wrong", "a-verifier", "http://127.0.0.1:5000")
 
 
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_document_asks_the_docs_api_for_the_whole_description(fake):
     fake.add_document("doc-1", "An issue", ["folder-1"],
                       ["Hello.", [("Lead-in ", {"bold": True}), ("[INSIGHT]", {})]])
@@ -168,7 +169,7 @@ def test_document_asks_the_docs_api_for_the_whole_description(fake):
     call = fake.calls[-1]
     assert (call["method"], call["host"], call["path"]) == (
         "GET", "docs.googleapis.com", "/v1/documents/doc-1")
-    assert call["query"] == {}
+    assert call["query"] == {"includeTabsContent": ["true"]}
     assert answer["revisionId"] == "revision-1"
     assert [element["textRun"]["content"]
             for element in answer["body"]["content"][2]["paragraph"]["elements"]] == [
@@ -327,3 +328,26 @@ def test_unshare_that_google_refuses_is_an_error(fake):
 def test_a_sharing_already_gone_is_taken_back(fake):
     fake.add("file-1", "x.png", "image/png")
     assert signed_in(fake).unshare("file-1", "no-such-sharing") is None
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_document_is_read_with_the_names_of_its_tabs_and_what_the_first_holds(fake):
+    fake.add_document("doc-1", "An issue", ["folder-1"], ["Hello."])
+    fake.files["doc-1"]["tabs"] = [
+        ("t.0", "One", [("t.1", "One and a half", [("t.2", "Deeper")])]), ("t.3", "Two")]
+    answer = signed_in(fake).document("doc-1")
+    assert answer["tabs"] == [("t.0", "One"), ("t.1", "One and a half"), ("t.2", "Deeper"),
+                              ("t.3", "Two")]
+    assert answer["title"] == "An issue" and answer["revisionId"] == "revision-1"
+    assert answer["body"]["content"][1]["paragraph"]["elements"][0]["textRun"]["content"] == (
+        "Hello.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("revision", [None, ""])
+def test_a_change_with_no_revision_is_never_sent(fake, revision):
+    fake.add_document("doc-1", "An issue", ["folder-1"], ["Hello."])
+    session = signed_in(fake)
+    with pytest.raises(ValueError):
+        session.change_document("doc-1", [], revision)
+    assert fake.writes() == []

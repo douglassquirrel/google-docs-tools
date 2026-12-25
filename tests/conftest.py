@@ -282,11 +282,33 @@ class FakeGoogle:
         return 405, {"error": {"code": 405, "message": "Method not allowed"}}
 
     def _document(self, call, doc_id):
+        """A document read; with its tabs when they are asked for, the content then in the first of
+        them and none at the top (as seen 25 December 2026). A file's "tabs", if given, are (id,
+        title) or (id, title, its child tabs); what the others hold is not kept."""
+        status, answer = self._plain_document(call, doc_id)
+        if status == 200 and self.files[doc_id].get("no_revision"):
+            del answer["revisionId"]
+        if status != 200 or call["query"].get("includeTabsContent") != ["true"]:
+            return status, answer
+        top = {key: answer.pop(key) for key in list(answer)
+               if key in ("documentId", "revisionId", "title")}
+
+        def tab(given, content):
+            made = {"tabProperties": {"tabId": given[0], "title": given[1]}, "documentTab": content}
+            if given[2:]:
+                made["childTabs"] = [tab(each, {"body": {"content": []}}) for each in given[2]]
+            return made
+
+        wanted = self.files[doc_id].get("tabs", [("t.0", "Tab 1")])
+        return 200, dict(top, tabs=[tab(each, {"body": {"content": []}} if number else answer)
+                                    for number, each in enumerate(wanted)])
+
+    def _plain_document(self, call, doc_id):
         entry = self.files.get(doc_id)
         if entry is None or entry["mimeType"] != DOC:
             return 404, {"error": {"code": 404, "message": "Requested entity was not found."}}
         mode = call["query"].get("suggestionsViewMode", ["SUGGESTIONS_INLINE"])[0]
-        if set(call["query"]) - {"suggestionsViewMode"}:
+        if set(call["query"]) - {"suggestionsViewMode", "includeTabsContent"}:
             raise AssertionError("the tools ask for everything")
         if self.suggestions_hidden and "suggestionsViewMode" in call["query"]:
             return 403, {"error": {"code": 403, "message": "You do not have permission to access "

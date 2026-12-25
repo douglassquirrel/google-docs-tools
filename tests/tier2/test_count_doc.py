@@ -59,7 +59,7 @@ def test_the_document_is_read_with_its_suggestions_accepted(count, fake):
                      ("struck out ", {DELETED: ["s2"]}), ("here.", {})]])
     result = count()
     assert result.out == "5  Chapter\n5  Total\n" + ACCEPTED
-    assert fake.calls[-1]["query"] == {"suggestionsViewMode": ["PREVIEW_SUGGESTIONS_ACCEPTED"]}
+    assert fake.calls[-1]["query"]["suggestionsViewMode"] == ["PREVIEW_SUGGESTIONS_ACCEPTED"]
 
 
 def test_level_three_makes_a_part_of_each_section_too(count):

@@ -290,3 +290,16 @@ def test_an_error_on_the_read_afterwards_is_exit_4_with_its_words(fake, env, cap
     code = insert_footnote.main([DOC_ID, "--after", "A phrase", "--text", "x"], env=env, send=send)
     assert code == 4
     assert "Backend gone" in capsys.readouterr().err
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_first_write_with_no_revision_after_it_is_not_followed_by_a_second(footnote, fake):
+    def without_a_revision(call):
+        status, answer = fake._answer(call)
+        del answer["writeControl"]
+        return status, json.dumps(answer).encode()
+
+    fake.instead[CHANGE] = without_a_revision
+    result = footnote("--after", "a phrase", "--text", TEXT)
+    assert result.code == 4 and fake.writes() == [CHANGE]
+    assert "now holds an empty footnote mark" in result.err
