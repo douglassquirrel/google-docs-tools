@@ -283,7 +283,8 @@ def _picture_runner(module, fake, env, tmp_path, capsys, first):
         code = module.main(
             args, env=env if environment is None else environment, send=fake,
             default_settings=str(settings),
-            clock=lambda: datetime(2026, 11, 2, 21, 50, tzinfo=timezone.utc))
+            clock=lambda: datetime(2026, 11, 2, 21, 50, tzinfo=timezone.utc),
+            sleep=run.slept.append)
         captured = capsys.readouterr()
         for secret in SECRETS:
             assert secret not in captured.out and secret not in captured.err
@@ -293,6 +294,7 @@ def _picture_runner(module, fake, env, tmp_path, capsys, first):
     def document(paragraphs):
         fake.add_document(DOC_ID, DOC_NAME, ["root"], paragraphs)
 
+    run.slept = []
     run.file = file
     run.settings = settings
     run.document = document
@@ -511,6 +513,7 @@ def set_text(fake, env, tmp_path, capsys):
     def document(paragraphs, footnotes=None):
         fake.add_document(DOC_ID, DOC_NAME, ["root"], paragraphs, footnotes=footnotes)
 
+    run.slept = []
     run.file = file
     run.document = document
     run.list = lambda listed: file.write_text(json.dumps(listed, ensure_ascii=False),
@@ -575,7 +578,8 @@ def outside():
     def untaken(number, frame):
         pytest.fail("ended by signal %d, saying nothing" % number)
 
-    before = {each: signal.signal(each, untaken) for each in (signal.SIGTERM, signal.SIGHUP)}
+    before = {each: signal.signal(each, untaken)
+              for each in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
 
     def sent(number, then=None):
         def instead(call):

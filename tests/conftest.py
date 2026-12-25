@@ -587,6 +587,9 @@ class FakeGoogle:
         if entry is None:
             return 404, {"error": {"code": 404, "message": "File not found: %s." % file_id}}
         held = entry["permissions"]
+        if call["method"] == "GET" and permission_id is None:
+            return 200, {"permissions": [{"id": "the-owner", "type": "user"}] + [
+                {"id": each["id"], "type": each["type"]} for each in held]}
         if call["method"] == "POST" and permission_id is None:
             wanted = json.loads(call["body"].decode("utf-8"))
             self.shares += 1

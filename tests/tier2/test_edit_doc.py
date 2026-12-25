@@ -186,7 +186,7 @@ def test_out_of_reach_while_changing_says_the_edits_may_or_may_not_be_made(edit,
 
 
 def test_an_error_from_google_on_the_change_is_exit_4_with_its_words(edit, fake):
-    fake.answers[CHANGE] = (500, {"error": {"code": 500, "message": "Backend Error"}})
+    fake.answers[CHANGE] = (403, {"error": {"code": 403, "message": "Backend Error"}})
     result = edit()
     assert result.code == 4 and "Backend Error" in result.err and "nothing was changed" in (
         result.err)

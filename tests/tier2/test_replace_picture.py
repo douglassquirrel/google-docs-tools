@@ -221,4 +221,4 @@ def test_an_interrupted_change_is_unshared_and_ends_in_plain_words(replace, fake
     fake.instead[("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)] = outside(signal.SIGTERM)
     result = replace()
     assert fake.files["upload-1"]["permissions"] == []
-    assert result.code == 143 and "told to stop while the picture was going in" in result.err
+    assert result.code == 143 and "stopped while the picture was going in" in result.err

@@ -186,7 +186,7 @@ def test_a_document_changed_while_it_was_read_is_left_alone(set_text, fake):
 
 
 def test_an_error_from_google_on_the_change_is_exit_4_and_nothing_changed(set_text, fake):
-    fake.answers[CHANGE] = (500, {"error": {"code": 500, "message": "Internal Error"}})
+    fake.answers[CHANGE] = (403, {"error": {"code": 403, "message": "Internal Error"}})
     result = set_text()
     assert result.code == 4
     assert "Internal Error" in result.err and "nothing was changed" in result.err

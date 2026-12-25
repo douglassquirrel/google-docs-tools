@@ -1,5 +1,6 @@
 """Each call to Google: what is sent, and what is made of the answer."""
 import json
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -273,3 +274,51 @@ def test_unshare_that_google_refuses_is_an_error(fake):
     with pytest.raises(google.Answered) as raised:
         signed_in(fake).unshare("file-1", "no-such-sharing")
     assert raised.value.status == 404
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+@pytest.mark.parametrize("status,body", [(500, b""), (503, b"<html>"), (408, b""), (302, b""),
+                                         (200, b"not JSON"), (200, b"[]")])
+def test_a_write_whose_answer_does_not_say_whether_it_was_done_is_not_a_refusal(
+        fake, status, body):
+    session = signed_in(fake)
+    session.send = lambda *a: (status, body)
+    with pytest.raises(google.Unreachable) as raised:
+        session.change_document("doc-1", [], "revision-1")
+    assert "does not say whether it was done" in str(raised.value)
+    assert str(status) in str(raised.value)
+
+
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 409, 429])
+def test_a_write_google_refuses_is_told_with_its_words(fake, status):
+    session = signed_in(fake)
+    session.send = lambda *a: (status, b'{"error": {"message": "No."}}')
+    with pytest.raises(google.Answered) as raised:
+        session.change_document("doc-1", [], "revision-1")
+    assert (raised.value.status, raised.value.message) == (status, "No.")
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_sharings_are_a_files_permissions_from_every_page(fake):
+    session = signed_in(fake)
+    pages = {None: {"permissions": [{"id": "1", "type": "user"}], "nextPageToken": "two"},
+             "two": {"permissions": [{"id": "2", "type": "anyone"}]}}
+    asked = []
+
+    def send(method, url, headers, body, timeout):
+        query = parse_qs(urlsplit(url).query)
+        asked.append((method, urlsplit(url).path, query["fields"]))
+        return 200, json.dumps(pages[query.get("pageToken", [None])[0]]).encode()
+
+    session.send = send
+    assert session.sharings("a/file") == [{"id": "1", "type": "user"}, {"id": "2", "type": "anyone"}]
+    assert asked == [("GET", "/drive/v3/files/a%2Ffile/permissions",
+                      ["nextPageToken,permissions(id,type)"])] * 2
+
+
+@pytest.mark.xfail(strict=True, reason="waiting for the code")
+def test_a_list_of_sharings_that_is_not_there_is_an_error_and_not_none(fake):
+    session = signed_in(fake)
+    session.send = lambda *a: (200, b"{}")
+    with pytest.raises(google.Answered):
+        session.sharings("file-1")

@@ -146,7 +146,7 @@ def test_a_document_changed_while_it_was_read_is_left_alone(doc_format, fake):
 
 def test_an_error_from_google_on_the_change_is_exit_4_and_nothing_changed(doc_format, fake):
     doc_format.document(book())
-    fake.answers[CHANGE] = (500, {"error": {"code": 500, "message": "Backend Error"}})
+    fake.answers[CHANGE] = (403, {"error": {"code": 403, "message": "Backend Error"}})
     result = doc_format("--fix")
     assert result.code == 4 and "Backend Error" in result.err and "nothing was changed" in (
         result.err)
