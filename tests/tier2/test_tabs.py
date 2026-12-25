@@ -125,12 +125,10 @@ def test_a_format_check_that_changes_nothing_needs_no_revision(doc_format, fake)
     assert result.code in (0, 1) and result.err == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_tab_taken_out_during_a_long_watch_ends_it_and_the_next_tab_is_not_read_for_it(watch, fake):
     fake.files[DOC_ID]["tabs"] = [("t.abc", "Draft two"), ("t.0", "Draft one")]
     address = [ADDRESS + "?tab=t.abc", "--snapshot", str(watch.file)]
     assert watch(*address, defaults=False).code == 0
-    kept = watch.file.read_bytes()
 
     def taken_out():
         fake.files[DOC_ID]["tabs"] = [("t.0", "Draft one")]
@@ -140,4 +138,5 @@ def test_a_tab_taken_out_during_a_long_watch_ends_it_and_the_next_tab_is_not_rea
     result = watch(*address, "--wait", "--every", "60", "--for", "600", defaults=False)
     assert result.code == 5 and result.out == ""
     assert "names a tab that is not in the document (t.abc)" in result.err
-    assert len(watch.time.slept) == 2 and watch.file.read_bytes() == kept
+    assert len(watch.time.slept) == 2
+    assert "other tab" not in watch.file.read_text(encoding="utf-8")

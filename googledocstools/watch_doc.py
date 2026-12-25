@@ -249,8 +249,9 @@ def _read(args, env, send, progress):
         the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
-        if not args.tab_told:  # once, however many looks
-            sys.stderr.write(tab_read(COMMAND, described, args.document))
+        said_of_tab = tab_read(COMMAND, described, args.document)  # or stop, at any look
+        if not args.tab_told:
+            sys.stderr.write(said_of_tab)  # once, however many looks
             args.tab_told = True
         progress.step = "reading the comments"
         return described, session.comments(args.document)

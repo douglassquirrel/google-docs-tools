@@ -102,7 +102,7 @@ def check_folder(session, folder, progress):
     try:
         kinds = {each.get("type") for each in session.sharings(folder)}
     except google.Answered as error:
-        if error.status not in (403, 404):  # not a refusal to say, but no answer: nobody knows
+        if error.limited or error.status not in (403, 404):  # no refusal to say: nobody knows
             raise
         progress.say("how the upload folder is shared could not be seen by this account. A copy is open to "
                      "whoever its folder is open to: look at it once (%s)."
@@ -174,6 +174,19 @@ def _upload(session, found, copy_name, progress):
                 "%s, in the folder %s" % (copy_name, found.folder))
 
 
+def _as_its_folder(session, copy):
+    """What is to be said of a copy that this run did not share: its folder may have opened it."""
+    try:
+        ids, wider = _who_can_see(session, copy)
+    except (google.Unreachable, google.Answered) as error:
+        return ("The copy is kept: %s; whether its folder opens it to others could not be seen (%s). "
+                "Look at it: %s" % (copy.kept, error, copy.link))
+    if ids:
+        return "The uploaded copy %s is open to anyone who has the link, as its folder is: look at it "\
+               "(%s). %s" % (copy.kept, copy.link, UNSHARE)
+    return wider or "The copy is kept, not shared: %s (%s)." % (copy.kept, copy.link)
+
+
 def _share(session, copy):
     """Share the copy: (the sharing's id, None), or (None, what went wrong) where it may have been
     shared. Or stop, where Google refused and so it was not."""
@@ -185,8 +198,8 @@ def _share(session, copy):
             no_answer("sharing the uploaded copy", error)))
     except google.Answered as error:
         raise Stop(GOOGLE, "Google answered with an error while sharing the uploaded copy: %s. "
-                   "It was not shared, and the document was not changed. The copy is kept, not "
-                   "shared: %s (%s)." % (said(error), copy.kept, copy.link))
+                   "This run did not share it, and the document was not changed. %s"
+                   % (said(error), _as_its_folder(session, copy)))
     except Exception as error:  # noqa: BLE001 (the sharing is taken back before it is told)
         return None, Stop(UNEXPECTED, lost % (
             "Sharing the uploaded copy ended on a fault this command does not expect (%r)." % error))

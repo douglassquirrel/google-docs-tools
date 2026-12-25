@@ -236,7 +236,7 @@ def test_a_number_alone_among_several_is_refused_naming_the_picture_that_has_it_
         replace, fake, number, mark):
     result = replace(DOC_ID, "--picture", number, "--image-file", str(replace.file), defaults=False)
     assert result.code == 5 and fake.writes() == [] and result.out == ""
-    assert "picture %s is now the one " % number in result.err
+    assert "Picture %s is now the one " % number in result.err
     assert "--picture %s" % mark in result.err and "Nothing was changed" in result.err
 
 

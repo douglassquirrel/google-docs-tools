@@ -44,12 +44,13 @@ class Unsaid(Unreachable):
 
 class Answered(Exception):
     """Google answered with an error: a refusal, if it was asked to write. Carries its status and
-    its own message."""
+    its own message; limited says that it was asked too much, which it tells with a 403 too."""
 
-    def __init__(self, status, message):
+    def __init__(self, status, message, limited=False):
         super().__init__("%d: %s" % (status, message))
         self.status = status
         self.message = message
+        self.limited = limited
 
 
 class SignInRefused(Exception):
@@ -100,6 +101,15 @@ def _message(answer):
         described = answer.get("error_description")
         return "%s (%s)" % (error, described) if isinstance(described, str) else error
     return "no message"
+
+
+def _limited(answer):
+    """Whether an error from Drive is one of its limits: rateLimitExceeded, userRateLimitExceeded and
+    their like (its page on errors, read 25 December 2026)."""
+    error = answer.get("error") if isinstance(answer, dict) else None
+    causes = error.get("errors") if isinstance(error, dict) else None
+    return any("LimitExceeded" in str(cause.get("reason")) for cause in causes or []
+               if isinstance(cause, dict))
 
 
 def _tabs(described):
@@ -174,7 +184,7 @@ class Google:
         refused = 400 <= status < 500 and status not in GAVE_UP
         if method != "GET" and not refused:
             raise Unsaid("%d (%s)" % (status, message.rstrip(".")))
-        raise Answered(status, message)
+        raise Answered(status, message, _limited(answer))
 
     def describe(self, file_id):
         """A file's id, name, kind, whether it is in the bin and its link; None if Google has no

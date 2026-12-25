@@ -136,7 +136,7 @@ def _chosen(picture, ids, places, widths, name):
                            name, counted, picture))
         if len(ids) > 1:
             raise Stop(UNEXPECTED, "The document %r has %s, and a number changes when one is put in "
-                       "or taken out above it. Nothing was changed. picture %d is now the one %s. If "
+                       "or taken out above it. Nothing was changed. Picture %d is now the one %s. If "
                        "that is the one meant, give its id: --picture %s" % (
                            name, counted, picture, ", ".join(
                                _about(widths[picture - 1], places[picture - 1])), ids[picture - 1]))

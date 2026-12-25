@@ -637,7 +637,6 @@ def test_an_unforeseen_fault_while_sharing_still_ends_with_the_sharing_taken_bac
     assert fake.files["upload-1"]["permissions"] == []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_google_refuses_is_said_not_to_have_been_made(insert, fake):
     fake.answers[SHARE] = (403, {"error": {"code": 403, "message": "Sharing is off here"}})
     result = insert()
@@ -762,7 +761,6 @@ def test_a_caption_with_a_character_google_would_drop_is_refused_before_google_i
 REFUSED = (403, {"error": {"code": 403, "message": "Sharing is off here"}})
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("kind,told", [
     ("anyone", "open to anyone who has the link"), ("domain", "open to a whole organisation")])
 def test_a_sharing_refused_of_a_copy_open_through_its_folder_is_not_said_to_be_unshared(
@@ -779,7 +777,6 @@ def test_a_sharing_refused_of_a_copy_open_through_its_folder_is_not_said_to_be_u
     assert told in result.err and fake.link("upload-1") in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_sharing_refused_whose_copy_cannot_be_looked_at_says_so(insert, fake):
     fake.answers[SHARE] = REFUSED
     fake.answers[LIST] = (503, {"error": {"code": 503, "message": "Try later"}})
@@ -789,7 +786,6 @@ def test_a_sharing_refused_whose_copy_cannot_be_looked_at_says_so(insert, fake):
     assert "Sharing is off here" in result.err and fake.link("upload-1") in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("reason", ["userRateLimitExceeded", "rateLimitExceeded", "dailyLimitExceeded"])
 def test_too_many_requests_is_not_taken_for_a_folder_this_account_may_not_see(insert, fake, reason):
     # Google answers these with 403 too (its page on Drive's errors, read 25 December 2026).

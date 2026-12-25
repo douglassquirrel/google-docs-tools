@@ -1067,6 +1067,10 @@ lists are still to come.
 - 25 December 2026: a character that Google would drop (the Apple sign, a control character) is refused in
   `insert-picture --caption` and in the `replace` of an edits file, as it was already in new paragraphs and
   footnotes (exit 2). Before, what came after it was put, or styled, a place too far.
+- 25 December 2026: three smaller ones. Too many requests, which Google answers with 403 as well, no longer pass
+  for "this account may not see how the folder is shared"; where Google refuses to share the copy, the run
+  looks whether its folder opens it before it says "not shared"; `watch-doc --wait` ends (exit 5) if the tab that
+  its address names is taken out while it watches.
 - 25 December 2026: every command that is stopped (Ctrl-C, `kill`, a time limit, a closed window), or ends on
   a fault nobody foresaw, says so in plain words, with what is known of the document. Before, most ended in a
   traceback, also partway through a write: `insert-footnote`, stopped between its two changes, left an empty
