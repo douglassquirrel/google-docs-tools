@@ -161,7 +161,6 @@ def test_a_refused_sign_in_code_is_a_refused_sign_in(fake):
             CLIENT_ID, CLIENT_SECRET, "wrong", "a-verifier", "http://127.0.0.1:5000")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_document_asks_the_docs_api_for_the_whole_description(fake):
     fake.add_document("doc-1", "An issue", ["folder-1"],
                       ["Hello.", [("Lead-in ", {"bold": True}), ("[INSIGHT]", {})]])
@@ -330,7 +329,6 @@ def test_a_sharing_already_gone_is_taken_back(fake):
     assert signed_in(fake).unshare("file-1", "no-such-sharing") is None
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_document_is_read_with_the_names_of_its_tabs_and_what_the_first_holds(fake):
     fake.add_document("doc-1", "An issue", ["folder-1"], ["Hello."])
     fake.files["doc-1"]["tabs"] = [
@@ -343,7 +341,6 @@ def test_a_document_is_read_with_the_names_of_its_tabs_and_what_the_first_holds(
         "Hello.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("revision", [None, ""])
 def test_a_change_with_no_revision_is_never_sent(fake, revision):
     fake.add_document("doc-1", "An issue", ["folder-1"], ["Hello."])

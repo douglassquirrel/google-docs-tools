@@ -25,7 +25,9 @@ from googledocstools.cli import (
     seconds,
     secrets,
     sign_in,
+    tab_read,
     the_document,
+    writable,
 )
 from googledocstools.document import picture_places, picture_widths, replacing
 from googledocstools.notes import beginning
@@ -141,6 +143,10 @@ def _run(args, env, send, default_settings, out, clock, sleep):
     _flags(args)
     found = None if args.list else source(args, default_settings)
     session, name, link, described = _read(args, env, send, found and found.folder)
+    if args.list:
+        sys.stderr.write(tab_read(COMMAND, described, args.document))
+    else:
+        writable(described, args.document)
     places, widths = picture_places(described), picture_widths(described)
     if args.list:
         lines = ["%d picture%s in %s" % (len(places), "" if len(places) == 1 else "s", name)

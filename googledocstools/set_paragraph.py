@@ -21,6 +21,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    writable,
 )
 from googledocstools.doc_format import warning
 from googledocstools.paragraph_format import ParagraphProblem, chosen, listed, settings
@@ -149,6 +150,7 @@ def _run(args, env, send, out):
         name, _ = the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        writable(described, args.document)
         try:
             found = chosen(described, args.words)
         except ParagraphProblem as error:

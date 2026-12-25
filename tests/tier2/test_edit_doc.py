@@ -6,7 +6,7 @@ import sys
 
 import pytest
 
-from tests.conftest import DELETED, INSERTED
+from tests.conftest import DELETED, INSERTED, view
 from tests.tier2.conftest import DOC_ID
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
@@ -45,7 +45,7 @@ def test_edits_are_suggested_marking_only_the_words_that_change(edit, fake):
               for text, style in fake.paragraphs(DOC_ID)[0]]
     assert marked == [("The ", []), ("slow", [INSERTED]), ("quick", [DELETED]),
                       (" fox jumps.", [])]
-    assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
+    assert [view(c) for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
         {}, {"suggestionsViewMode": [ACCEPTED]}]
 
 

@@ -142,7 +142,8 @@ def not_there(described, words, new, before):
     """The numbers (from 1) of the new paragraphs not standing beside the words as written: each
     must have its kind, be a list item or not, and have its words with their bold, italic and
     links. All of them when the words are not in the document once."""
-    found = paragraphs(described)
+    found = [paragraph for paragraph in paragraphs(described, contents=False)
+             if paragraph.kind != "UNWRITTEN"]  # said after a paragraph that holds a mark or a chip
     holding = [number for number, paragraph in enumerate(found)
                if words in "".join(span.text for span in paragraph.spans)]
     if len(holding) != 1:

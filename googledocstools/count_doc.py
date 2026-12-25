@@ -15,6 +15,7 @@ from googledocstools.cli import (
     seconds,
     secrets,
     sign_in,
+    tab_read,
     the_document,
 )
 from googledocstools.counting import count_parts
@@ -98,6 +99,7 @@ def _run(args, env, send, out):
                 raise
             viewer = True
             described = session.document(args.document)
+        sys.stderr.write(tab_read(COMMAND, described, args.document))
     except google.Unreachable as error:
         raise Stop(GOOGLE, "Google could not be reached while %s: %s." % (progress.step, error))
     except google.Answered as error:

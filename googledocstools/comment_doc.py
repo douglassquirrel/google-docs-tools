@@ -20,6 +20,7 @@ from googledocstools.cli import (
     Progress,
     Stop,
     document_id,
+    in_first_tab,
     said,
     seconds,
     secrets,
@@ -159,6 +160,7 @@ def _run(args, env, send, default_settings, out):
             return OK
         progress.step = "reading the document"
         described = session.document(args.document)
+        in_first_tab(described, args.document)
         places = find(described, args.on)
         if not places:
             raise Stop(UNEXPECTED, "%s is not in the document %r (%s), so there is nothing to "

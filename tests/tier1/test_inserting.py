@@ -281,7 +281,6 @@ def test_all_count_as_missing_when_the_place_is_not_there_once(paragraphs):
 CHIP = {"richLink": {"richLinkId": "chip-1"}}
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("held", [
     {"footnoteReference": {"footnoteId": "note-1", "footnoteNumber": "1"}}, CHIP,
     {"person": {"personId": "person-1"}}, {"equation": {}}])
@@ -299,7 +298,6 @@ def test_new_paragraphs_before_one_with_a_chip_are_found_and_a_missing_one_is_na
     assert not_there(document, "Last", parse_content(NEW), before=True) == [1, 2]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_new_paragraphs_beside_a_heading_that_the_table_of_contents_lists_are_found():
     document = described(AFTER)
     document["body"]["content"].insert(1, {"tableOfContents": {

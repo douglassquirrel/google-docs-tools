@@ -20,6 +20,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    writable,
 )
 from googledocstools.edit_list import EditsError, parse_edits
 from googledocstools.editing import (
@@ -119,6 +120,7 @@ def _run(args, env, send, out):
         the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        writable(described, args.document)
         try:
             located = locate(described, edits)
         except EditProblems as error:

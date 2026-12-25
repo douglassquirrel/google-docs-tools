@@ -21,6 +21,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    writable,
 )
 from googledocstools.inserting import (
     AnchorProblem,
@@ -159,6 +160,7 @@ def _run(args, env, send, out):
         name, _ = the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        writable(described, args.document)
         try:
             place = anchor(described, words)
         except AnchorProblem as error:

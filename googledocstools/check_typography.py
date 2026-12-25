@@ -19,6 +19,7 @@ from googledocstools.cli import (
     secrets,
     settings_file,
     sign_in,
+    tab_read,
     the_document,
 )
 from googledocstools.document import paragraphs
@@ -105,6 +106,7 @@ def _run(args, env, send, out, default_settings):
         the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        sys.stderr.write(tab_read(COMMAND, described, args.document))
     except google.Unreachable as error:
         raise Stop(GOOGLE, "Google could not be reached while %s: %s." % (progress.step, error))
     except google.Answered as error:

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tests.conftest import FOOTNOTE, Para
+from tests.conftest import FOOTNOTE, Para, view
 from tests.tier1.test_doc_format import H2, QUOTE, QUOTED, SET_OFF, dim
 from tests.tier2.conftest import DOC_ID
 from tests.tier2.test_check_doc_format import WARNING
@@ -57,7 +57,7 @@ def test_a_paragraph_is_suggested_as_a_block_quote_in_one_write(set_paragraph, f
         "indentFirstLine": dim(72), "indentStart": dim(72), "indentEnd": dim(36)}
     assert fake.paragraphs(DOC_ID) == before
     assert fake.footnote(DOC_ID, "n-1") == [[(" A note.", {})]]
-    assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
+    assert [view(c) for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
         {}, {"suggestionsViewMode": [ACCEPTED]}]
 
 

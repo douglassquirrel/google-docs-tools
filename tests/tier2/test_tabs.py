@@ -32,7 +32,6 @@ def run(request, fake, monkeypatch):
     return go
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("run", WRITES, ids=NAMES, indirect=True)
 @pytest.mark.parametrize("document,told", [
     (DOC_ID, "does not say which"), (ADDRESS, "does not say which"),
@@ -54,7 +53,6 @@ def test_a_command_that_writes_works_when_the_address_names_the_first_tab(run, f
     assert result.code in (0, 1) and result.err == "" and fake.writes() != []
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("run", WRITES, ids=NAMES, indirect=True)
 def test_a_command_that_writes_refuses_an_only_tab_that_is_not_the_one_named(run, fake):
     result = run(ADDRESS + "?tab=t.gone", tabs=None)
@@ -62,7 +60,6 @@ def test_a_command_that_writes_refuses_an_only_tab_that_is_not_the_one_named(run
     assert "has 1 tab," in result.err and "t.gone" in result.err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("run", READS, ids=[name for name, _ in READS], indirect=True)
 @pytest.mark.parametrize("document,told", [
     (DOC_ID, ""), (ADDRESS + "?tab=t.0", ""),
@@ -81,14 +78,12 @@ def test_what_a_command_that_reads_prints_otherwise_is_the_same_with_tabs(run, f
     assert "Draft" not in run().out
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_dry_run_refuses_as_the_run_would(edit, fake):
     fake.files[DOC_ID]["tabs"] = TABS
     result = edit("--dry-run")
     assert result.code == 5 and "has 3 tabs" in result.err and result.out == ""
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_watching_for_a_while_says_which_tab_it_reads_once(watch, fake):
     fake.files[DOC_ID]["tabs"] = TABS
     assert watch().code == 0
@@ -101,7 +96,6 @@ def test_watching_for_a_while_says_which_tab_it_reads_once(watch, fake):
 CHANGES = [each for each in zip(WRITES, NAMES) if each[0][0] != "comment"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 @pytest.mark.parametrize("run", [each for each, _ in CHANGES], indirect=True,
                          ids=[name for _, name in CHANGES])
 def test_a_document_google_gives_no_revision_of_is_not_written_to(run, fake):

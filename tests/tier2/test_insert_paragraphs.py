@@ -9,7 +9,7 @@ import pytest
 
 from googledocstools.document import paragraphs
 from googledocstools.text import as_text
-from tests.conftest import INSERTED, Para, described
+from tests.conftest import INSERTED, Para, described, view
 from tests.tier2.conftest import DOC_ID
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
@@ -65,7 +65,7 @@ def test_new_paragraphs_are_suggested_after_the_paragraph_holding_the_words(put,
     marked = [sorted({bool(style.get(INSERTED)) for _, style in runs})
               for runs in fake.paragraphs(DOC_ID)]
     assert marked == [[False], [False], [True], [True], [True], [True], [True], [False]]
-    assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
+    assert [view(c) for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
         {}, {"suggestionsViewMode": [ACCEPTED]}]
 
 
@@ -302,13 +302,12 @@ def test_new_paragraphs_never_keep_the_page_break_of_the_heading_they_go_in_befo
         "Chapter 1", "Chapter 2"]
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_paragraphs_put_in_after_one_with_a_footnote_mark_are_said_to_be_there(put, fake):
     from tests.conftest import FOOTNOTE
 
     fake.add_document(DOC_ID, "A draft for tests", ["root"], [
         [("The first paragraph", {}), (FOOTNOTE, {"footnote": "note-1"}), (" with a note.", {})],
-        "The end."], footnotes={"note-1": [" A note."]})
+        "The end."], footnotes={"note-1": "A note."})
     result = put("--after", "first paragraph")
     assert (result.code, result.err) == (0, "")
     assert "NOT in the document" not in result.out

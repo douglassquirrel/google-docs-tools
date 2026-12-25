@@ -12,6 +12,7 @@ import json
 import secrets
 import urllib.error
 import urllib.request
+from collections import namedtuple
 from urllib.parse import quote, urlencode
 
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -27,6 +28,8 @@ UPLOAD = "https://www.googleapis.com/upload/drive/v3/files"
 DOCS = "https://docs.googleapis.com/v1"
 DOC_TYPE = "application/vnd.google-apps.document"
 FOLDER_TYPE = "application/vnd.google-apps.folder"
+
+Tab = namedtuple("Tab", "id title")
 
 
 class Unreachable(Exception):
@@ -92,6 +95,16 @@ def _message(answer):
         described = answer.get("error_description")
         return "%s (%s)" % (error, described) if isinstance(described, str) else error
     return "no message"
+
+
+def _tabs(described):
+    """A document's tabs as a flat list."""
+    found = []
+    for tab in described:
+        about = tab["tabProperties"]
+        found.append(Tab(about["tabId"], about.get("title", "")))
+        found += _tabs(tab.get("childTabs", []))
+    return found
 
 
 class Google:
@@ -168,14 +181,24 @@ class Google:
         )
 
     def document(self, document_id, view=None):
-        """A document as the Docs API describes it: its revision and every piece of its body.
-        With a view, its pending suggestions are shown as that view mode of Google's says."""
-        return self._call("GET", "%s/documents/%s" % (DOCS, quote(document_id, safe="")),
-                          {"suggestionsViewMode": view} if view else None)
+        """A document as the Docs API describes it: its revision (only for an account that may edit
+        it) and every piece of its body. Of a document with tabs, the first tab's; "tabs" is the Tab
+        of each, in order, each before those under it. With a view, its pending suggestions are shown
+        as that view mode of Google's says."""
+        query = {"includeTabsContent": "true"}
+        if view:
+            query["suggestionsViewMode"] = view
+        answer = self._call("GET", "%s/documents/%s" % (DOCS, quote(document_id, safe="")), query)
+        if not answer.get("tabs"):
+            raise Answered(200, "an answer without the document's tabs")
+        first = answer["tabs"][0]["documentTab"]
+        return dict(answer, tabs=_tabs(answer["tabs"]), **first)
 
     def change_document(self, document_id, requests, revision, suggest=False):
         """Apply requests to a document, all or none, and only if it is still at this revision;
         with suggest, as suggestions for its editors to accept or reject."""
+        if not revision:  # Google takes none as "whatever it is now": see cli.writable
+            raise ValueError("a change to a document needs the revision it was worked out from")
         control = {"requiredRevisionId": revision}
         if suggest:
             control["writeMode"] = "SUGGEST"

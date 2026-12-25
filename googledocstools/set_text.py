@@ -20,6 +20,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    writable,
 )
 from googledocstools.text_look import (
     ListError,
@@ -123,6 +124,7 @@ def _run(args, env, send, out):
         the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        writable(described, args.document)
         try:
             placed = locate(described, phrases, underline)
         except PhraseProblems as error:

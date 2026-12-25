@@ -25,6 +25,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    writable,
 )
 from googledocstools.document import alone, find, picture, sharing, text_size
 from googledocstools.markup import MarkupError, parse
@@ -132,6 +133,7 @@ def _run(args, env, send, default_settings, out, clock, sleep):
             check_folder(session, found.folder)
         progress.step = "reading the document"
         described = session.document(args.document)
+        writable(described, args.document)
     except google.Unreachable as error:
         raise Stop(GOOGLE, "Google could not be reached while %s: %s. Nothing was changed."
                    % (progress.step, error))

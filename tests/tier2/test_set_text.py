@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tests.conftest import FOOTNOTE, RELOOKED, Para
+from tests.conftest import FOOTNOTE, RELOOKED, Para, view
 from tests.tier1.test_doc_format import QUOTE, QUOTED, SET_OFF
 from tests.tier2.conftest import DOC_ID
 
@@ -58,7 +58,7 @@ def test_phrases_are_suggested_underlined_in_one_write_and_nothing_else_changes(
     assert underlined(fake) == [["a common pair"], ["long quotation"], []]
     assert plain(fake) == before
     assert fake.footnote(DOC_ID, "n-1") == [[(" A note.", {})]]
-    assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
+    assert [view(c) for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
         {}, {"suggestionsViewMode": [ACCEPTED]}]
 
 

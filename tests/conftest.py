@@ -665,6 +665,12 @@ class FakeGoogle:
         return "https://docs.example.org/document/d/%s/edit" % file_id
 
 
+def view(call):
+    """What a read of a document asked for besides its tabs, which every one asks for."""
+    assert call["query"]["includeTabsContent"] == ["true"]
+    return {key: value for key, value in call["query"].items() if key != "includeTabsContent"}
+
+
 @pytest.fixture
 def fake():
     return FakeGoogle()

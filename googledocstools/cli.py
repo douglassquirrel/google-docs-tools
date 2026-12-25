@@ -46,17 +46,25 @@ seconds = _positive("seconds")
 points = _positive("points")
 
 
+class DocumentId(str):
+    """A document's id; its tab is the id of the tab that the address it came from names, or None."""
+
+    tab = None
+
+
 def document_id(text):
     """An argparse type: a Google document's id, as it stands in the document's address between
-    /d/ and /edit; the whole address is taken too."""
+    /d/ and /edit; the whole address is taken too, with the tab it names, if any."""
     match = re.search(r"/d/([A-Za-z0-9_-]+)", text)
     if match:
-        return match.group(1)
+        found, tab = DocumentId(match.group(1)), re.search(r"[?&]tab=([^&#]+)", text)
+        found.tab = tab.group(1) if tab else None
+        return found
     if not DOC_ID.fullmatch(text):
         raise argparse.ArgumentTypeError(
             "%r is not a document id (letters, digits, - and _, as between /d/ and /edit in the "
             "document's address) or a document's address" % text)
-    return text
+    return DocumentId(text)
 
 
 def secrets(env, names=SECRETS):
@@ -127,6 +135,61 @@ def the_document(session, doc_id, progress):
                    "read it." % (found.get("name"), doc_id, found.get("mimeType")))
     link = found.get("webViewLink") or "https://docs.google.com/document/d/%s/edit" % doc_id
     return found.get("name", ""), link
+
+
+def _named_tab(described, document):
+    """The title of the tab that the document's address names, in quotes; None if it names none that
+    is there."""
+    titles = {tab.id: tab.title for tab in described["tabs"]}
+    return '"%s"' % titles[document.tab] if document.tab in titles else None
+
+
+def in_first_tab(described, document):
+    """Stop unless a command that writes may work in the document's first tab, the only one that
+    these commands see: it is the only one, or the one the address names."""
+    tabs = described["tabs"]
+    if document.tab == tabs[0].id or (document.tab is None and len(tabs) == 1):
+        return
+    named = _named_tab(described, document)
+    if document.tab is None:
+        told = "does not say which is meant"
+    elif named is None:
+        told = "names a tab that is not in the document (%s)" % document.tab
+    else:
+        told = "names the tab %s" % named
+    raise Stop(UNEXPECTED, 'The document %r has %d tab%s, and this command works only in the first, '
+               '"%s". The address given %s. Nothing was changed. If the first tab is the one meant, '
+               "give its address: https://docs.google.com/document/d/%s/edit?tab=%s" % (
+                   described.get("title"), len(tabs), "" if len(tabs) == 1 else "s", tabs[0].title,
+                   told, document, tabs[0].id))
+
+
+def writable(described, document):
+    """Stop unless the document read may be changed as it was read: in its first tab, and at a
+    revision, without which Google would make the change whatever anyone has written meanwhile."""
+    in_first_tab(described, document)
+    if not described.get("revisionId"):
+        raise Stop(UNEXPECTED, "Google gave no revision of the document %r, which it does only to an "
+                   "account that may edit it, so a change could land in the wrong place. Nothing was "
+                   "changed. Share the document with the account the tools sign in as, as an editor."
+                   % described.get("title"))
+
+
+def tab_read(command, described, document):
+    """The line for standard error saying which tab a command that only reads has read; "" for a
+    document with one."""
+    tabs = described["tabs"]
+    if len(tabs) == 1:
+        return ""
+    named = _named_tab(described, document)
+    if document.tab in (None, tabs[0].id):
+        instead = ""
+    elif named is None:
+        instead = ", and not %s, which the address names and is not there" % document.tab
+    else:
+        instead = ", and not %s, which the address names" % named
+    return '%s: only the first tab of the document'"'"'s %d, "%s", was read%s.\n' % (
+        command, len(tabs), tabs[0].title, instead)
 
 
 def said(error):

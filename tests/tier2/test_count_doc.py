@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from tests.conftest import DELETED, INSERTED, RULE, Listed, Styled
+from tests.conftest import DELETED, INSERTED, RULE, Listed, Styled, view
 from tests.tier2.conftest import DOC_ID
 
 ACCEPTED = "Pending suggestions are counted as if accepted.\n"
@@ -162,7 +162,7 @@ def test_an_account_that_may_only_view_counts_the_document_as_it_can_see_it(coun
     assert result.out == (
         "4  Chapter\n4  Total\n"
         "This account may only view the document, so any pending suggestions are not counted.\n")
-    assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
+    assert [view(c) for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
         {"suggestionsViewMode": ["PREVIEW_SUGGESTIONS_ACCEPTED"]}, {}]
 
 

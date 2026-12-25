@@ -187,7 +187,7 @@ def _marker(described):
     return mark
 
 
-def paragraphs(described):
+def paragraphs(described, contents=True):
     """The paragraphs of a document's body, in order, each with its kind, pieces and pictures,
     and a list item with its mark.
 
@@ -195,6 +195,7 @@ def paragraphs(described):
     and text in one paragraph; that is read as the rule and then the text, so no text is lost.
     Something that cannot be written (UNWRITABLE) is a paragraph of the kind UNWRITTEN after its
     own paragraph, its one piece saying what it is, so it is never left out silently.
+    contents=False leaves out the table of contents, which repeats the headings.
     """
     found = []
     marked = _marker(described)
@@ -204,7 +205,8 @@ def paragraphs(described):
             for row in structural.get("table", {}).get("tableRows", []):
                 for cell in row.get("tableCells", []):
                     walk(cell.get("content", []))
-            walk(structural.get("tableOfContents", {}).get("content", []))
+            if contents:
+                walk(structural.get("tableOfContents", {}).get("content", []))
             if "paragraph" not in structural:
                 continue
             elements = structural["paragraph"]["elements"]

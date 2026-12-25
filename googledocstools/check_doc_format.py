@@ -19,7 +19,9 @@ from googledocstools.cli import (
     seconds,
     secrets,
     sign_in,
+    tab_read,
     the_document,
+    writable,
 )
 from googledocstools.doc_format import FormatError, check, parse_format, report, warning
 
@@ -120,6 +122,10 @@ def _run(args, env, send, out):
         the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        if args.fix:
+            writable(described, args.document)
+        else:
+            sys.stderr.write(tab_read(COMMAND, described, args.document))
         checked = check(described, wanted)
         out.write(report(checked, args.verbose) + warning(wanted))
         if args.fix and checked.unsure:

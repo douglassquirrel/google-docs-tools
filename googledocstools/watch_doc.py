@@ -27,6 +27,7 @@ from googledocstools.cli import (
     secrets,
     settings_file,
     sign_in,
+    tab_read,
     the_document,
 )
 from googledocstools.document import paragraphs
@@ -143,6 +144,7 @@ def _parser():
     parser.add_argument(
         "--timeout", metavar="SECONDS", type=seconds, default=30,
         help="how long to wait for each answer from Google (default: 30)")
+    parser.set_defaults(tab_told=False)  # whether a run has said yet which tab it reads
     return parser
 
 
@@ -246,6 +248,9 @@ def _read(args, env, send):
         the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        if not args.tab_told:  # once, however many looks
+            sys.stderr.write(tab_read(COMMAND, described, args.document))
+            args.tab_told = True
         progress.step = "reading the comments"
         return described, session.comments(args.document)
     except google.Unreachable as error:

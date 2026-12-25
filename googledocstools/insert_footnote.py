@@ -24,6 +24,7 @@ from googledocstools.cli import (
     secrets,
     sign_in,
     the_document,
+    writable,
 )
 from googledocstools.footnotes import (
     MarkProblem,
@@ -146,6 +147,7 @@ def _run(args, env, send, out):
         name, _ = the_document(session, args.document, progress)
         progress.step = "reading the document"
         described = session.document(args.document)
+        writable(described, args.document)
         try:
             mark = place(described, args.after, args.remove)
         except MarkProblem as error:
@@ -160,8 +162,8 @@ def _run(args, env, send, out):
             out.write("A footnote would be %s; nothing changed (--dry-run).\n" % done)
             return OK
         note_id, revision = _first(session, args, described, mark, progress)
-        if not note_id:
-            _empty(where, done, "Google did not say which footnote it made, so its text could not "
+        if not (note_id and revision):
+            _empty(where, done, "Google did not say which footnote it made, and at which revision, so its text could not "
                    "be put in.")
         progress.step = "putting in the footnote's text"
         try:

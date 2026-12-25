@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from googledocstools import insert_footnote
-from tests.conftest import DELETED, FOOTNOTE, INSERTED
+from tests.conftest import DELETED, FOOTNOTE, INSERTED, view
 from tests.tier2.conftest import DOC_ID, SECRETS
 
 CHANGE = ("POST", "/v1/documents/%s:batchUpdate" % DOC_ID)
@@ -64,7 +64,7 @@ def test_a_footnote_is_suggested_after_the_words_in_two_writes(footnote, fake):
     assert all(style.get(INSERTED) for text, style in fake.footnote(DOC_ID, note_id)[0])
     assert [style.get(INSERTED) is not None for text, style in fake.paragraphs(DOC_ID)[1]
             if text == FOOTNOTE] == [True]
-    assert [c["query"] for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
+    assert [view(c) for c in fake.calls if c["path"] == "/v1/documents/" + DOC_ID] == [
         {}, {"suggestionsViewMode": [ACCEPTED]}]
 
 
@@ -243,7 +243,7 @@ def test_a_footnote_not_as_written_afterwards_is_exit_5(footnote, fake, env, cap
         status, answer = fake(method, url, headers, data, timeout)
         if method == "GET" and "suggestionsViewMode" in url:
             described = json.loads(answer.decode("utf-8"))
-            described.pop("footnotes", None)
+            described["tabs"][0]["documentTab"].pop("footnotes", None)
             answer = json.dumps(described).encode("utf-8")
         return status, answer
 
@@ -292,7 +292,6 @@ def test_an_error_on_the_read_afterwards_is_exit_4_with_its_words(fake, env, cap
     assert "Backend gone" in capsys.readouterr().err
 
 
-@pytest.mark.xfail(strict=True, reason="waiting for the code")
 def test_a_first_write_with_no_revision_after_it_is_not_followed_by_a_second(footnote, fake):
     def without_a_revision(call):
         status, answer = fake._answer(call)
